@@ -1,0 +1,42 @@
+import { z } from "zod";
+import type { Op, OpCommand, OpRisk } from "./define-op";
+
+/** A JSON Schema (draft 2020-12) object, as z.toJSONSchema writes it. */
+export type JsonSchema = Record<string, unknown>;
+
+/**
+ * One operation as JSON: what aiku.kr's GET /api/ops lists for the CLI and the MCP
+ * server, which build their commands and tools from it. The rpc stays out: clients
+ * name an operation, the gateway picks the database function.
+ */
+export type OpDescription = {
+  name: string;
+  toolName: string;
+  command: OpCommand;
+  summary: string;
+  capability: string;
+  risk: OpRisk;
+  examples: readonly string[];
+  /** The arguments, from the operation's zod schema. */
+  input: JsonSchema;
+};
+
+/** An operation as JSON, with the JSON Schema of its arguments. */
+export function describeOp(op: Op): OpDescription {
+  return {
+    name: op.name,
+    toolName: op.toolName,
+    command: op.command,
+    summary: op.summary,
+    capability: op.capability,
+    risk: op.risk,
+    examples: op.examples ?? [],
+    // "input": what a caller may send, so fields with defaults stay optional.
+    input: z.toJSONSchema(op.input, { target: "draft-2020-12", io: "input" }) as JsonSchema,
+  };
+}
+
+/** Every operation of a catalog as JSON, in the catalog's order. */
+export function describeCatalog(ops: readonly Op[]): OpDescription[] {
+  return ops.map(describeOp);
+}

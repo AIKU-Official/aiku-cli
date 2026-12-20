@@ -1,0 +1,410 @@
+{
+  "actor": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "홍길동",
+    "generation": "7기",
+    "level": "president"
+  },
+  "operations": [
+    {
+      "name": "seasons.resolve",
+      "toolName": "seasons_resolve",
+      "command": ["seasons", "resolve"],
+      "summary": "시즌의 기간과, 그 시즌이 함께 세는 상벌점 기간을 알려 줍니다.",
+      "capability": "seasons:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["이번 시즌은 언제까지야?"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "season": {
+            "description": "시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 빼면 오늘이 속한 시즌.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "members.find",
+      "toolName": "members_find",
+      "command": ["members", "find"],
+      "summary": "이름 일부로 회원을 찾습니다. 다른 도구에 넘길 회원을 고를 때 씁니다.",
+      "capability": "members:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["김씨 성 가진 8기 찾아줘"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "이름이나 이름의 일부.",
+            "type": "string",
+            "minLength": 1
+          },
+          "generation": {
+            "description": "가입 기수 번호. 8기면 8.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "members.get",
+      "toolName": "members_get",
+      "command": ["members", "get"],
+      "summary": "회원 한 명의 기수, 학과, 등급, 직책, 계정 연결 여부, 참여 프로젝트를 봅니다.",
+      "capability": "members:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["홍길동 정보 보여줘"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          },
+          "generation": {
+            "description": "가입 기수 번호. 8기면 8.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["member"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "members.roster",
+      "toolName": "members_roster",
+      "command": ["members", "roster"],
+      "summary": "명단을 기수와 등급으로 거릅니다. OB는 include_ob를 켜거나 OB 등급을 주면 나옵니다.",
+      "capability": "members:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["8기 명단"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "generation": {
+            "description": "가입 기수 번호. 8기면 8.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "grade": {
+            "description": "등급 코드(예: junior).",
+            "type": "string",
+            "enum": ["junior", "senior", "ob"]
+          },
+          "include_ob": {
+            "description": "OB도 넣을지. 기본은 빼기.",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sessions.list",
+      "toolName": "sessions_list",
+      "command": ["sessions", "list"],
+      "summary": "시즌의 일정(세션, 행사, 학사일정, 공지)을 날짜순으로 보고, 출결 집계도 함께 봅니다.",
+      "capability": "sessions:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["이번 시즌 세미나 일정"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "season": {
+            "description": "시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 빼면 오늘이 속한 시즌.",
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "description": "일정 종류의 이름이나 코드(예: 세미나).",
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "description": "회차. 12회면 12.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "attendance.get",
+      "toolName": "attendance_get",
+      "command": ["attendance", "get"],
+      "summary": "한 회원의 상벌점 기간 출결을 보거나, 한 일정의 전원 출결을 봅니다.",
+      "capability": "attendance:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["26-2 세미나 12회 결석자"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          },
+          "generation": {
+            "description": "가입 기수 번호. 8기면 8.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "session": {
+            "description": "일정 id. sessions list에서 얻습니다.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F-]{36}$"
+          },
+          "season": {
+            "description": "시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 빼면 오늘이 속한 시즌.",
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "description": "일정 종류의 이름이나 코드(예: 세미나).",
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "description": "회차. 12회면 12.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "attendance.set",
+      "toolName": "attendance_set",
+      "command": ["attendance", "set"],
+      "summary": "한 일정에서 한 회원의 출결을 고칩니다.",
+      "capability": "attendance:write",
+      "risk": "low",
+      "allowed": true,
+      "examples": ["홍길동 12회 지각으로 바꿔줘"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "session": {
+            "description": "일정 id.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "description": "출결.",
+            "type": "string",
+            "enum": ["출석", "지각", "결석", "공결"]
+          },
+          "note": {
+            "description": "메모.",
+            "type": "string"
+          }
+        },
+        "required": ["session", "member", "status"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "points.summary",
+      "toolName": "points_summary",
+      "command": ["points", "summary"],
+      "summary": "한 회원의 상벌점 기간 합계와 내역, 재이수 기준에 해당하는지를 봅니다.",
+      "capability": "points:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["홍길동 상벌점 몇 점이야?"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          },
+          "generation": {
+            "description": "가입 기수 번호. 8기면 8.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "season": {
+            "description": "시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 빼면 오늘이 속한 시즌.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["member"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "points.entries.add",
+      "toolName": "points_entries_add",
+      "command": ["points", "entries", "add"],
+      "summary": "한 회원에게 상점이나 벌점을 줍니다. aiku.kr에서 확인해야 반영됩니다.",
+      "capability": "points:write",
+      "risk": "high",
+      "allowed": true,
+      "examples": [],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          },
+          "points": {
+            "description": "점수. 벌점은 음수.",
+            "type": "integer",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "reason": {
+            "description": "사유.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["member", "points", "reason"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "projects.list",
+      "toolName": "projects_list",
+      "command": ["projects", "list"],
+      "summary": "프로젝트를 시즌, 제목 일부, 수상 여부로 찾습니다.",
+      "capability": "projects:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["25-2 우수 프로젝트"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "season": {
+            "description": "시즌. 빼면 모든 시즌.",
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "description": "제목의 일부.",
+            "type": "string",
+            "minLength": 1
+          },
+          "awarded": {
+            "description": "수상한 프로젝트만.",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "recruitment.current",
+      "toolName": "recruitment_current",
+      "command": ["recruitment", "current"],
+      "summary": "지금 안내 중이거나 다음에 안내할 모집 회차의 날짜와 지원 링크를 봅니다.",
+      "capability": "recruitments:read",
+      "risk": "read",
+      "allowed": true,
+      "examples": ["다음 기수 모집 언제 마감이야?"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "history.list",
+      "toolName": "history_list",
+      "command": ["history", "list"],
+      "summary": "관리 화면에서 최근에 저장하거나 되돌린 변경을 요약해 봅니다.",
+      "capability": "history:read",
+      "risk": "read",
+      "allowed": false,
+      "examples": ["최근에 누가 뭘 고쳤어?"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "몇 건까지. 기본 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "access.root.grant",
+      "toolName": "access_root_grant",
+      "command": ["access", "root", "grant"],
+      "summary": "한 회원을 루트로 지정합니다.",
+      "capability": "access:assign",
+      "risk": "high",
+      "allowed": false,
+      "examples": [],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "member": {
+            "description": "회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["member"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

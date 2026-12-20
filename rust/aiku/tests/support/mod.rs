@@ -1,0 +1,369 @@
+//! A small stand-in for the aiku.kr gateway (the contract's OAuth and ops endpoints), for
+//! the integration tests and for trying the binary by hand (`cargo run --example
+//! mock_gateway`). All names and data are made up.
+
+#![allow(dead_code)]
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use serde_json::{json, Value};
+use tiny_http::{Header, Request, Response, Server};
+
+pub const CATALOG: &str = include_str!("../fixtures/catalog.json");
+pub const USER_CODE: &str = "WDJB-MJHT";
+pub const ETAG: &str = "\"catalog-v1\"";
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// Pending answers before the device sign-in is approved.
+    pub pending_polls: usize,
+    /// Answer the first poll with `slow_down`.
+    pub slow_down_first: bool,
+    /// Refuse the device sign-in instead of approving it.
+    pub deny: bool,
+    /// The polling interval the device endpoint asks for.
+    pub interval: u64,
+    pub port: u16,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            pending_polls: 2,
+            slow_down_first: false,
+            deny: false,
+            interval: 1,
+            port: 0,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct State {
+    pub polls: usize,
+    pub device_forms: Vec<Vec<(String, String)>>,
+    pub refreshes: usize,
+    pub catalog_requests: usize,
+    pub not_modified: usize,
+    pub calls: Vec<(String, Value)>,
+    pub revoked: Vec<String>,
+    pub valid_access: HashSet<String>,
+    pub valid_refresh: HashSet<String>,
+    issued: usize,
+}
+
+impl State {
+    fn issue(&mut self) -> Value {
+        self.issued += 1;
+        let access = format!("access-{}", self.issued);
+        let refresh = format!("refresh-{}", self.issued);
+        self.valid_access.insert(access.clone());
+        self.valid_refresh.insert(refresh.clone());
+        json!({
+            "access_token": access, "token_type": "Bearer", "expires_in": 3600,
+            "refresh_token": refresh, "scope": "ops"
+        })
+    }
+}
+
+pub struct Mock {
+    pub url: String,
+    pub state: Arc<Mutex<State>>,
+    server: Arc<Server>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl Mock {
+    pub fn start(options: Options) -> Mock {
+        let server = Arc::new(Server::http(("127.0.0.1", options.port)).expect("mock binds"));
+        let port = server.server_addr().to_ip().expect("ip address").port();
+        let state = Arc::new(Mutex::new(State::default()));
+        // Tokens a test writes into a credentials file by hand.
+        {
+            let mut s = state.lock().unwrap();
+            s.valid_access.insert("access-0".into());
+            s.valid_refresh.insert("refresh-0".into());
+        }
+        let handle = {
+            let server = server.clone();
+            let state = state.clone();
+            std::thread::spawn(move || {
+                for request in server.incoming_requests() {
+                    handle(request, &state, &options);
+                }
+            })
+        };
+        Mock {
+            url: format!("http://127.0.0.1:{port}"),
+            state,
+            server,
+            handle: Some(handle),
+        }
+    }
+
+    pub fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap()
+    }
+
+    pub fn stop(mut self) {
+        self.server.unblock();
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+
+    /// Blocks until the process is stopped (for the example binary).
+    pub fn wait(mut self) {
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn header(name: &str, value: &str) -> Header {
+    Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("valid header")
+}
+
+fn json_response(status: u16, body: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(body.to_string())
+        .with_status_code(status)
+        .with_header(header("Content-Type", "application/json"))
+}
+
+fn error(status: u16, code: &str, detail: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    json_response(
+        status,
+        &json!({ "error": { "code": code, "detail": detail } }),
+    )
+}
+
+fn decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("00");
+                out.push(u8::from_str_radix(hex, 16).unwrap_or(b'?'));
+                i += 2;
+            }
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn form(body: &str) -> Vec<(String, String)> {
+    body.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|pair| {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            (decode(k), decode(v))
+        })
+        .collect()
+}
+
+fn field<'a>(form: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    form.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+}
+
+fn bearer(request: &Request) -> Option<String> {
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Authorization"))
+        .and_then(|h| h.value.as_str().strip_prefix("Bearer ").map(str::to_string))
+}
+
+fn handle(mut request: Request, state: &Arc<Mutex<State>>, options: &Options) {
+    let mut body = String::new();
+    let _ = request.as_reader().read_to_string(&mut body);
+    let path = request.url().split('?').next().unwrap_or("").to_string();
+    let method = request.method().as_str().to_string();
+    let response = route(&method, &path, &body, &request, state, options);
+    let _ = request.respond(response);
+}
+
+fn route(
+    method: &str,
+    path: &str,
+    body: &str,
+    request: &Request,
+    state: &Arc<Mutex<State>>,
+    options: &Options,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let mut s = state.lock().unwrap();
+    match (method, path) {
+        ("POST", "/api/oauth/device") => {
+            let f = form(body);
+            if field(&f, "client_id") != Some("aiku-cli") {
+                return json_response(401, &json!({ "error": "invalid_client" }));
+            }
+            s.device_forms.push(f);
+            json_response(
+                200,
+                &json!({
+                    "device_code": "device-1",
+                    "user_code": USER_CODE,
+                    "verification_uri": "https://aiku.kr/cli",
+                    "verification_uri_complete": format!("https://aiku.kr/cli?code={USER_CODE}"),
+                    "expires_in": 600,
+                    "interval": options.interval
+                }),
+            )
+        }
+        ("POST", "/api/oauth/token") => {
+            let f = form(body);
+            match field(&f, "grant_type") {
+                Some("urn:ietf:params:oauth:grant-type:device_code") => {
+                    s.polls += 1;
+                    if field(&f, "device_code") != Some("device-1") {
+                        return json_response(400, &json!({ "error": "invalid_grant" }));
+                    }
+                    if options.slow_down_first && s.polls == 1 {
+                        return json_response(400, &json!({ "error": "slow_down" }));
+                    }
+                    if s.polls <= options.pending_polls {
+                        return json_response(400, &json!({ "error": "authorization_pending" }));
+                    }
+                    if options.deny {
+                        return json_response(400, &json!({ "error": "access_denied" }));
+                    }
+                    let tokens = s.issue();
+                    json_response(200, &tokens)
+                }
+                Some("refresh_token") => {
+                    let token = field(&f, "refresh_token").unwrap_or("").to_string();
+                    if !s.valid_refresh.remove(&token) {
+                        return json_response(400, &json!({ "error": "invalid_grant" }));
+                    }
+                    s.refreshes += 1;
+                    let tokens = s.issue();
+                    json_response(200, &tokens)
+                }
+                _ => json_response(400, &json!({ "error": "unsupported_grant_type" })),
+            }
+        }
+        ("POST", "/api/oauth/revoke") => {
+            let f = form(body);
+            if let Some(token) = field(&f, "token") {
+                s.revoked.push(token.to_string());
+                s.valid_access.remove(token);
+                s.valid_refresh.remove(token);
+            }
+            Response::from_string("").with_status_code(200)
+        }
+        ("GET", "/api/ops") => {
+            if !bearer(request).is_some_and(|t| s.valid_access.contains(&t)) {
+                return error(401, "UNAUTHENTICATED", "로그인이 필요합니다.")
+                    .with_header(header("WWW-Authenticate", "Bearer realm=\"aiku\""));
+            }
+            s.catalog_requests += 1;
+            let tag = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("If-None-Match"))
+                .map(|h| h.value.as_str().to_string());
+            if tag.as_deref() == Some(ETAG) {
+                s.not_modified += 1;
+                return Response::from_string("")
+                    .with_status_code(304)
+                    .with_header(header("ETag", ETAG));
+            }
+            let catalog: Value = serde_json::from_str(CATALOG).expect("fixture parses");
+            json_response(200, &catalog).with_header(header("ETag", ETAG))
+        }
+        ("POST", p) if p.starts_with("/api/ops/") => {
+            if !bearer(request).is_some_and(|t| s.valid_access.contains(&t)) {
+                return error(401, "UNAUTHENTICATED", "로그인이 필요합니다.")
+                    .with_header(header("WWW-Authenticate", "Bearer realm=\"aiku\""));
+            }
+            let name = &p["/api/ops/".len()..];
+            let args: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+            s.calls.push((name.to_string(), args.clone()));
+            run_op(name, &args)
+        }
+        _ => error(404, "OPS_NOT_FOUND", "없는 주소입니다."),
+    }
+}
+
+fn members() -> Value {
+    json!([
+        { "id": "00000000-0000-4000-8000-000000000001", "name": "홍길동", "generation": "7기", "department": "컴퓨터학과", "grade": "시니어" },
+        { "id": "00000000-0000-4000-8000-000000000002", "name": "김철수", "generation": "8기", "department": "데이터과학과", "grade": "주니어" },
+        { "id": "00000000-0000-4000-8000-000000000003", "name": "이영희", "generation": "8기", "department": "통계학과", "grade": "주니어" },
+        { "id": "00000000-0000-4000-8000-000000000004", "name": "홍길순", "generation": "9기", "department": "전기전자공학부", "grade": "주니어" }
+    ])
+}
+
+fn run_op(name: &str, args: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
+    let catalog: Value = serde_json::from_str(CATALOG).expect("fixture parses");
+    let Some(op) = catalog["operations"]
+        .as_array()
+        .and_then(|ops| ops.iter().find(|op| op["name"] == name))
+    else {
+        return error(404, "OPS_NOT_FOUND", "그런 연산은 없습니다.");
+    };
+    if op["allowed"] == false {
+        return error(
+            403,
+            "OPS_FORBIDDEN",
+            "이 연산을 할 권한이 없습니다. 회장단 이상만 할 수 있습니다.",
+        );
+    }
+    if let Some(required) = op["input"]["required"].as_array() {
+        for key in required.iter().filter_map(Value::as_str) {
+            if args.get(key).is_none() {
+                return error(400, "OPS_INVALID_ARGS", &format!("{key}이(가) 필요합니다."));
+            }
+        }
+    }
+    let result = match name {
+        "members.find" => {
+            let query = args["query"].as_str().unwrap_or("");
+            let found: Vec<Value> = members()
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|m| m["name"].as_str().unwrap_or("").contains(query))
+                .map(|m| json!({ "id": m["id"], "name": m["name"], "generation": m["generation"], "department": m["department"] }))
+                .collect();
+            Value::Array(found)
+        }
+        "members.get" => {
+            if args["member"] == "홍" {
+                return error(
+                    409,
+                    "OPS_AMBIGUOUS",
+                    "'홍'인 회원이 여럿입니다: 홍길동(7기), 홍길순(9기). generation을 함께 주세요.",
+                );
+            }
+            json!({
+                "name": "홍길동", "generation": "7기", "department": "컴퓨터학과", "grade": "시니어",
+                "positions": ["회장"], "linked": { "google": true, "github": false },
+                "projects": [
+                    { "title": "작은 언어 모델 미세 조정", "season": "26-1", "role": "팀장" },
+                    { "title": "캠퍼스 지도 검색", "season": "25-2", "role": null }
+                ]
+            })
+        }
+        "members.roster" => members(),
+        "recruitment.current" => json!({
+            "generation": 10, "announce_from": "2027-02-01", "opens": "2027-02-10",
+            "closes": "2027-02-24", "announce_until": "2027-03-03", "apply_url": "https://aiku.kr/apply"
+        }),
+        "attendance.set" => {
+            json!({ "updated": 1, "session": args["session"], "member": "홍길동", "status": args["status"] })
+        }
+        "points.entries.add" => {
+            json!({ "status": "pending", "detail": "aiku.kr에서 확인을 기다립니다." })
+        }
+        _ => json!([]),
+    };
+    json_response(200, &json!({ "result": result }))
+}

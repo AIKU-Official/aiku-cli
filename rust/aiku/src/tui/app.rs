@@ -1,0 +1,713 @@
+//! The TUI's state and keys: the command menu (areas, then actions) with a filter, the
+//! form for an operation's arguments, the confirmation of a write and the result.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::widgets::ListState;
+use serde_json::Value;
+
+use crate::catalog::{Catalog, Operation};
+use crate::cli::{self, Node};
+use crate::error::Failure;
+use crate::schema::{self, Field, Kind};
+
+use super::theme::Theme;
+
+/// Runs one operation; the TUI calls it on a worker thread.
+pub type Executor = Arc<dyn Fn(&str, &Value) -> Result<Value, Failure> + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Menu,
+    Search,
+    Pane,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Detail,
+    Form,
+    Result,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Quit,
+    Login,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Row {
+    Group {
+        key: String,
+        depth: usize,
+        word: String,
+        count: usize,
+        open: bool,
+    },
+    Op {
+        index: usize,
+        depth: usize,
+        word: String,
+    },
+}
+
+impl Row {
+    pub fn depth(&self) -> usize {
+        match self {
+            Row::Group { depth, .. } | Row::Op { depth, .. } => *depth,
+        }
+    }
+}
+
+pub struct FormState {
+    pub op: usize,
+    pub fields: Vec<Field>,
+    pub values: Vec<String>,
+    pub errors: Vec<Option<String>>,
+    /// 0..fields.len() is a field; fields.len() is the run button.
+    pub cursor: usize,
+}
+
+impl FormState {
+    fn new(op: usize, operation: &Operation) -> Self {
+        let fields = schema::fields(&operation.input);
+        let n = fields.len();
+        FormState {
+            op,
+            fields,
+            values: vec![String::new(); n],
+            errors: vec![None; n],
+            cursor: 0,
+        }
+    }
+
+    pub fn on_button(&self) -> bool {
+        self.cursor == self.fields.len()
+    }
+
+    /// The choices a field cycles through with ←/→: unset first unless it is required.
+    fn cycle(&self, i: usize) -> Option<Vec<String>> {
+        let field = &self.fields[i];
+        let mut options: Vec<String> = if field.kind == Kind::Boolean {
+            vec!["true".into(), "false".into()]
+        } else if !field.choices.is_empty() {
+            field.choices.clone()
+        } else {
+            return None;
+        };
+        if !field.required {
+            options.insert(0, String::new());
+        }
+        Some(options)
+    }
+
+    /// The arguments object, or the first problem marked on its field.
+    pub fn collect(&mut self) -> Option<Value> {
+        let mut values = Vec::new();
+        let mut ok = true;
+        for (i, field) in self.fields.iter().enumerate() {
+            let raw = self.values[i].trim();
+            self.errors[i] = None;
+            if raw.is_empty() {
+                if field.required {
+                    self.errors[i] = Some("꼭 넣어야 하는 값입니다".into());
+                    ok = false;
+                }
+                continue;
+            }
+            let parsed = if field.is_array() && !raw.starts_with('[') {
+                raw.split(',')
+                    .map(|piece| field.parse(piece.trim()))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(Value::Array)
+            } else if field.is_array() {
+                serde_json::from_str(raw).map_err(|e| format!("JSON으로 읽지 못했습니다: {e}"))
+            } else {
+                field.parse(raw)
+            };
+            match parsed {
+                Ok(value) => values.push((field.name.clone(), value)),
+                Err(err) => {
+                    self.errors[i] = Some(err);
+                    ok = false;
+                }
+            }
+        }
+        if !ok {
+            if let Some(first) = self.errors.iter().position(Option::is_some) {
+                self.cursor = first;
+            }
+            return None;
+        }
+        Some(schema::args_object(values))
+    }
+}
+
+pub struct ResultState {
+    pub op: usize,
+    pub args: Value,
+    pub outcome: Result<Value, Failure>,
+    pub scroll: u16,
+    pub raw: bool,
+}
+
+pub struct Running {
+    pub op: usize,
+    pub args: Value,
+    receiver: Receiver<Result<Value, Failure>>,
+}
+
+pub struct App {
+    pub catalog: Option<Catalog>,
+    pub theme: Theme,
+    /// The gateway when it is not aiku.kr, e.g. `localhost:3000`.
+    pub base_label: Option<String>,
+    executor: Option<Executor>,
+    tree: Vec<Node>,
+    closed: HashSet<String>,
+    pub rows: Vec<Row>,
+    pub menu: ListState,
+    pub search: String,
+    pub focus: Focus,
+    pub pane: Pane,
+    forms: HashMap<usize, FormState>,
+    pub result: Option<ResultState>,
+    /// A write waiting for its yes: the operation and the arguments.
+    pub confirm: Option<(usize, Value)>,
+    pub running: Option<Running>,
+    /// A short message in the status bar, and whether it is an error.
+    pub status: Option<(String, bool)>,
+    pub tick: usize,
+    pub exit: Option<Exit>,
+}
+
+impl App {
+    pub fn new(catalog: Option<Catalog>, theme: Theme, executor: Option<Executor>) -> Self {
+        let tree = catalog.as_ref().map(cli::tree).unwrap_or_default();
+        let mut app = App {
+            catalog,
+            theme,
+            base_label: cli::custom_base(),
+            executor,
+            tree,
+            closed: HashSet::new(),
+            rows: Vec::new(),
+            menu: ListState::default(),
+            search: String::new(),
+            focus: Focus::Menu,
+            pane: Pane::Detail,
+            forms: HashMap::new(),
+            result: None,
+            confirm: None,
+            running: None,
+            status: None,
+            tick: 0,
+            exit: None,
+        };
+        app.rebuild();
+        // Start on the first operation rather than its area.
+        let first = app.rows.iter().position(|r| matches!(r, Row::Op { .. }));
+        app.menu
+            .select(first.or(Some(0)).filter(|_| !app.rows.is_empty()));
+        app
+    }
+
+    pub fn signed_in(&self) -> bool {
+        self.catalog.is_some()
+    }
+
+    pub fn op(&self, index: usize) -> Option<&Operation> {
+        self.catalog.as_ref()?.operations.get(index)
+    }
+
+    pub fn selected(&self) -> Option<&Row> {
+        self.rows.get(self.menu.selected()?)
+    }
+
+    pub fn selected_op(&self) -> Option<usize> {
+        match self.selected()? {
+            Row::Op { index, .. } => Some(*index),
+            Row::Group { .. } => None,
+        }
+    }
+
+    pub fn form(&self) -> Option<&FormState> {
+        self.forms.get(&self.selected_op()?)
+    }
+
+    /// Whether an operation matches the filter: its words, name, summary or examples.
+    fn matches(&self, op: &Operation) -> bool {
+        if self.search.trim().is_empty() {
+            return true;
+        }
+        let needle = self.search.trim().to_lowercase();
+        let haystack = format!(
+            "{} {} {} {}",
+            op.words(),
+            op.name,
+            op.summary,
+            op.examples.join(" ")
+        )
+        .to_lowercase();
+        needle.split_whitespace().all(|w| haystack.contains(w))
+    }
+
+    fn rebuild(&mut self) {
+        let mut rows = Vec::new();
+        let filtering = !self.search.trim().is_empty();
+        let tree = std::mem::take(&mut self.tree);
+        for node in &tree {
+            self.push_rows(node, 0, "", filtering, &mut rows);
+        }
+        self.tree = tree;
+        self.rows = rows;
+        let max = self.rows.len().saturating_sub(1);
+        if self.rows.is_empty() {
+            self.menu.select(None);
+        } else if self.menu.selected().is_none_or(|s| s > max) {
+            self.menu
+                .select(Some(max.min(self.menu.selected().unwrap_or(0))));
+        }
+    }
+
+    fn push_rows(
+        &self,
+        node: &Node,
+        depth: usize,
+        parent: &str,
+        filtering: bool,
+        rows: &mut Vec<Row>,
+    ) {
+        let Some(catalog) = &self.catalog else {
+            return;
+        };
+        let key = if parent.is_empty() {
+            node.word.clone()
+        } else {
+            format!("{parent} {}", node.word)
+        };
+        let ops: Vec<usize> = node
+            .ops()
+            .into_iter()
+            .filter(|i| self.matches(&catalog.operations[*i]))
+            .collect();
+        if ops.is_empty() {
+            return;
+        }
+        if node.children.is_empty() {
+            if let Some(index) = node.op {
+                rows.push(Row::Op {
+                    index,
+                    depth,
+                    word: node.word.clone(),
+                });
+            }
+            return;
+        }
+        let open = filtering || !self.closed.contains(&key);
+        rows.push(Row::Group {
+            key: key.clone(),
+            depth,
+            word: node.word.clone(),
+            count: ops.len(),
+            open,
+        });
+        if !open {
+            return;
+        }
+        if let Some(index) = node.op.filter(|i| ops.contains(i)) {
+            rows.push(Row::Op {
+                index,
+                depth: depth + 1,
+                word: "(바로 실행)".into(),
+            });
+        }
+        for child in &node.children {
+            self.push_rows(child, depth + 1, &key, filtering, rows);
+        }
+    }
+
+    fn select(&mut self, index: usize) {
+        if self.rows.is_empty() {
+            return;
+        }
+        let index = index.min(self.rows.len() - 1);
+        if self.menu.selected() != Some(index) {
+            self.menu.select(Some(index));
+            self.pane = Pane::Detail;
+            self.status = None;
+        }
+    }
+
+    fn move_by(&mut self, delta: isize) {
+        let current = self.menu.selected().unwrap_or(0) as isize;
+        let next = (current + delta).clamp(0, self.rows.len() as isize - 1);
+        self.select(next.max(0) as usize);
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            self.exit = Some(Exit::Quit);
+            return;
+        }
+        if !self.signed_in() {
+            match key.code {
+                KeyCode::Enter | KeyCode::Char('l') => self.exit = Some(Exit::Login),
+                KeyCode::Char('q') | KeyCode::Esc => self.exit = Some(Exit::Quit),
+                _ => {}
+            }
+            return;
+        }
+        if self.running.is_some() {
+            return;
+        }
+        if self.confirm.is_some() {
+            self.on_confirm_key(key);
+            return;
+        }
+        match self.focus {
+            Focus::Search => self.on_search_key(key),
+            Focus::Menu => self.on_menu_key(key),
+            Focus::Pane => match self.pane {
+                Pane::Form => self.on_form_key(key),
+                Pane::Result => self.on_result_key(key),
+                Pane::Detail => self.focus = Focus::Menu,
+            },
+        }
+    }
+
+    fn on_menu_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
+            KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
+            KeyCode::PageUp => self.move_by(-10),
+            KeyCode::PageDown => self.move_by(10),
+            KeyCode::Home | KeyCode::Char('g') => self.select(0),
+            KeyCode::End | KeyCode::Char('G') => self.select(usize::MAX),
+            KeyCode::Char('/') => {
+                self.focus = Focus::Search;
+            }
+            KeyCode::Left | KeyCode::Char('h') => self.collapse_or_parent(),
+            KeyCode::Right | KeyCode::Char('l') => match self.selected().cloned() {
+                Some(Row::Group { open: false, .. }) => self.toggle(),
+                Some(Row::Op { .. }) => self.open_form(),
+                _ => self.move_by(1),
+            },
+            KeyCode::Enter | KeyCode::Char(' ') => match self.selected() {
+                Some(Row::Group { .. }) => self.toggle(),
+                Some(Row::Op { .. }) => self.open_form(),
+                None => {}
+            },
+            KeyCode::Tab if self.pane != Pane::Detail => self.focus = Focus::Pane,
+            KeyCode::Esc if !self.search.is_empty() => {
+                self.search.clear();
+                self.rebuild();
+            }
+            KeyCode::Char('q') | KeyCode::Esc => self.exit = Some(Exit::Quit),
+            _ => {}
+        }
+    }
+
+    fn on_search_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc => {
+                self.search.clear();
+                self.focus = Focus::Menu;
+                self.rebuild();
+            }
+            KeyCode::Enter | KeyCode::Down | KeyCode::Tab => self.focus = Focus::Menu,
+            KeyCode::Backspace => {
+                self.search.pop();
+                self.after_search();
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.search.clear();
+                self.after_search();
+            }
+            KeyCode::Char(c) => {
+                self.search.push(c);
+                self.after_search();
+            }
+            _ => {}
+        }
+    }
+
+    fn after_search(&mut self) {
+        self.rebuild();
+        let first = self.rows.iter().position(|r| matches!(r, Row::Op { .. }));
+        if let Some(first) = first {
+            self.menu.select(Some(first));
+        }
+        self.pane = Pane::Detail;
+    }
+
+    fn toggle(&mut self) {
+        if let Some(Row::Group { key, open, .. }) = self.selected().cloned() {
+            if self.search.trim().is_empty() {
+                if open {
+                    self.closed.insert(key);
+                } else {
+                    self.closed.remove(&key);
+                }
+                self.rebuild();
+            }
+        }
+    }
+
+    fn collapse_or_parent(&mut self) {
+        let Some(index) = self.menu.selected() else {
+            return;
+        };
+        if let Some(Row::Group { open: true, .. }) = self.rows.get(index) {
+            self.toggle();
+            return;
+        }
+        let depth = self.rows[index].depth();
+        if depth == 0 {
+            return;
+        }
+        if let Some(parent) = (0..index)
+            .rev()
+            .find(|i| matches!(&self.rows[*i], Row::Group { depth: d, .. } if *d < depth))
+        {
+            self.select(parent);
+        }
+    }
+
+    fn open_form(&mut self) {
+        let Some(index) = self.selected_op() else {
+            return;
+        };
+        let Some(op) = self.op(index).cloned() else {
+            return;
+        };
+        if !op.allowed {
+            self.status = Some((
+                "권한 없음: 지금 권한 단계로는 이 명령을 실행할 수 없습니다.".into(),
+                true,
+            ));
+            return;
+        }
+        self.forms
+            .entry(index)
+            .or_insert_with(|| FormState::new(index, &op));
+        self.pane = Pane::Form;
+        self.focus = Focus::Pane;
+        self.status = None;
+    }
+
+    fn on_form_key(&mut self, key: KeyEvent) {
+        let Some(index) = self.selected_op() else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(form) = self.forms.get_mut(&index) else {
+            return;
+        };
+        let last = form.fields.len();
+        match key.code {
+            KeyCode::Esc => self.focus = Focus::Menu,
+            KeyCode::Up | KeyCode::BackTab => form.cursor = form.cursor.saturating_sub(1),
+            KeyCode::Down | KeyCode::Tab => form.cursor = (form.cursor + 1).min(last),
+            KeyCode::Char('r') if ctrl => self.submit(),
+            KeyCode::F(5) => self.submit(),
+            KeyCode::Enter if form.on_button() => self.submit(),
+            KeyCode::Enter => form.cursor += 1,
+            KeyCode::Left | KeyCode::Right if !form.on_button() => {
+                let i = form.cursor;
+                if let Some(options) = form.cycle(i) {
+                    let at = options.iter().position(|o| *o == form.values[i]);
+                    let n = options.len();
+                    let next = match (at, key.code) {
+                        (None, _) => 0,
+                        (Some(a), KeyCode::Right) => (a + 1) % n,
+                        (Some(a), _) => (a + n - 1) % n,
+                    };
+                    form.values[i] = options[next].clone();
+                    form.errors[i] = None;
+                }
+            }
+            KeyCode::Char(' ') if !form.on_button() && form.cycle(form.cursor).is_some() => {
+                let i = form.cursor;
+                let options = form.cycle(i).expect("checked");
+                let at = options.iter().position(|o| *o == form.values[i]);
+                form.values[i] = options[at.map_or(0, |a| (a + 1) % options.len())].clone();
+                form.errors[i] = None;
+            }
+            KeyCode::Char('u') if ctrl && !form.on_button() => {
+                let i = form.cursor;
+                form.values[i].clear();
+            }
+            KeyCode::Backspace if !form.on_button() => {
+                let i = form.cursor;
+                form.values[i].pop();
+                form.errors[i] = None;
+            }
+            KeyCode::Char(c) if !ctrl && !form.on_button() && form.cycle(form.cursor).is_none() => {
+                let i = form.cursor;
+                form.values[i].push(c);
+                form.errors[i] = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn submit(&mut self) {
+        let Some(index) = self.selected_op() else {
+            return;
+        };
+        let Some(form) = self.forms.get_mut(&index) else {
+            return;
+        };
+        let Some(args) = form.collect() else {
+            self.status = Some(("빨간 칸을 고쳐 주세요.".into(), true));
+            return;
+        };
+        let write = self.op(index).is_some_and(Operation::is_write);
+        if write {
+            self.confirm = Some((index, args));
+        } else {
+            self.start(index, args);
+        }
+    }
+
+    fn on_confirm_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                if let Some((index, args)) = self.confirm.take() {
+                    self.start(index, args);
+                }
+            }
+            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
+                self.confirm = None;
+                self.status = Some(("실행하지 않았습니다.".into(), false));
+            }
+            _ => {}
+        }
+    }
+
+    fn start(&mut self, index: usize, args: Value) {
+        let (Some(executor), Some(op)) = (self.executor.clone(), self.op(index)) else {
+            self.status = Some(("실행할 수 없습니다: 로그인이 필요합니다.".into(), true));
+            return;
+        };
+        let name = op.name.clone();
+        let (sender, receiver) = mpsc::channel();
+        let sent = args.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(executor(&name, &sent));
+        });
+        self.running = Some(Running {
+            op: index,
+            args,
+            receiver,
+        });
+        self.status = None;
+    }
+
+    /// Called between key presses: moves the spinner and picks up a finished run.
+    pub fn on_tick(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        let Some(running) = &self.running else {
+            return;
+        };
+        let outcome = match running.receiver.try_recv() {
+            Ok(outcome) => outcome,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => Err(Failure::new(
+                crate::error::code::NETWORK,
+                "실행이 중간에 멈췄습니다.",
+            )),
+        };
+        let running = self.running.take().expect("checked above");
+        self.finish(running.op, running.args, outcome);
+    }
+
+    /// Shows an outcome in the result view.
+    pub fn finish(&mut self, op: usize, args: Value, outcome: Result<Value, Failure>) {
+        self.status = Some(match &outcome {
+            Ok(_) => ("실행했습니다.".into(), false),
+            Err(failure) => (format!("{} 오류", failure.code), true),
+        });
+        self.result = Some(ResultState {
+            op,
+            args,
+            outcome,
+            scroll: 0,
+            raw: false,
+        });
+        self.pane = Pane::Result;
+        self.focus = Focus::Pane;
+    }
+
+    fn on_result_key(&mut self, key: KeyEvent) {
+        let Some(result) = self.result.as_mut() else {
+            self.pane = Pane::Form;
+            return;
+        };
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => result.scroll = result.scroll.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => result.scroll = result.scroll.saturating_add(1),
+            KeyCode::PageUp => result.scroll = result.scroll.saturating_sub(10),
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                result.scroll = result.scroll.saturating_add(10)
+            }
+            KeyCode::Home | KeyCode::Char('g') => result.scroll = 0,
+            KeyCode::Char('r') => {
+                result.raw = !result.raw;
+                result.scroll = 0;
+            }
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => self.pane = Pane::Form,
+            KeyCode::Char('q') => self.focus = Focus::Menu,
+            _ => {}
+        }
+    }
+
+    /// The spinner frame for progress shown on the pressed button.
+    pub fn spinner(&self) -> &'static str {
+        const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+        FRAMES[self.tick % FRAMES.len()]
+    }
+
+    /// Sets the filter as if typed, for tests.
+    pub fn set_search(&mut self, text: &str) {
+        self.search = text.to_string();
+        self.after_search();
+    }
+
+    /// Selects an operation by name and opens its form, for tests.
+    pub fn open(&mut self, name: &str) -> bool {
+        let Some(index) = self
+            .catalog
+            .as_ref()
+            .and_then(|c| c.operations.iter().position(|op| op.name == name))
+        else {
+            return false;
+        };
+        let Some(row) = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, Row::Op { index: i, .. } if *i == index))
+        else {
+            return false;
+        };
+        self.select(row);
+        self.open_form();
+        self.pane == Pane::Form
+    }
+
+    /// Fills a field of the open form, for tests.
+    pub fn fill(&mut self, field: &str, value: &str) {
+        if let Some(index) = self.selected_op() {
+            if let Some(form) = self.forms.get_mut(&index) {
+                if let Some(i) = form.fields.iter().position(|f| f.name == field) {
+                    form.values[i] = value.to_string();
+                }
+            }
+        }
+    }
+}

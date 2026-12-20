@@ -20,8 +20,20 @@ describe("defineOp", () => {
     expect(Object.isFrozen(op)).toBe(true);
   });
 
+  it("takes a third word for an area's sub-area", () => {
+    const op = defineOp({
+      ...sample,
+      name: "points.entries.bulk_add",
+      rpc: "points_entries_bulk_add",
+    });
+    expect(op.toolName).toBe("points_entries_bulk_add");
+    expect(op.command).toEqual(["points", "entries", "bulk-add"]);
+  });
+
   it("refuses malformed definitions", () => {
     expect(() => defineOp({ ...sample, name: "Attendance" })).toThrow(/area.action/);
+    expect(() => defineOp({ ...sample, name: "a.b.c.d" })).toThrow(/area.sub.action/);
+    expect(() => defineOp({ ...sample, name: "attendance..set" })).toThrow(/area.action/);
     expect(() => defineOp({ ...sample, rpc: "ops.attendance; drop" })).toThrow(/rpc/);
     expect(() => defineOp({ ...sample, capability: "attendance" })).toThrow(/capability/);
     expect(() => defineOp({ ...sample, risk: "read" })).toThrow(/:read/);

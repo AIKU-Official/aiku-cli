@@ -1,0 +1,830 @@
+//! The `aiku` command: the sign-in commands, and one command per operation in the
+//! catalog, built at runtime with clap's builder API (`aiku <area> [sub] <action>`).
+
+use std::ffi::OsString;
+use std::io::Write;
+
+use clap::builder::PossibleValuesParser;
+use clap::error::{ContextKind, ErrorKind};
+use clap::{Arg, ArgAction, ArgMatches, Command};
+use serde_json::{Map, Value};
+
+use crate::auth::{self, LoggedOut, LoginOptions};
+use crate::catalog::{self, Catalog, Operation, Policy};
+use crate::error::{code, Failure};
+use crate::render::{self, Seg, Tone};
+use crate::schema::{self, Field, Kind};
+use crate::session::Session;
+use crate::{paths, term, tui};
+
+pub const BUILTINS: [&str; 4] = ["login", "logout", "whoami", "completions"];
+/// Flags every command has; an argument with one of these names gets `-value` added.
+const RESERVED_FLAGS: [&str; 5] = ["help", "version", "json", "yes", "input-json"];
+const INPUT_JSON: &str = "input-json";
+
+const TEMPLATE: &str = "{about-with-newline}\n사용법: {usage}\n\n{all-args}{after-help}";
+
+fn help_arg() -> Arg {
+    Arg::new("help")
+        .short('h')
+        .long("help")
+        .action(ArgAction::Help)
+        .global(true)
+        .help("도움말을 봅니다")
+}
+
+fn base(name: impl Into<clap::builder::Str>) -> Command {
+    Command::new(name)
+        .help_template(TEMPLATE)
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .disable_help_subcommand(true)
+        .subcommand_help_heading("명령")
+        .subcommand_value_name("명령")
+        .next_help_heading("옵션")
+}
+
+/// The whole command tree. Without a catalog only the sign-in commands are there.
+pub fn build(catalog: Option<&Catalog>) -> Command {
+    let mut root = base("aiku")
+        .version(env!("CARGO_PKG_VERSION"))
+        .about(format!(
+            "AIKU 명령 도구 {}: aiku.kr에 로그인한 회원이 AIKU DB의 연산을 실행합니다.\n아무것도 붙이지 않고 `aiku`만 치면 명령 화면이 열립니다.",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .override_usage("aiku [옵션] [명령]")
+        .arg(help_arg())
+        .arg(
+            Arg::new("version")
+                .short('V')
+                .long("version")
+                .action(ArgAction::Version)
+                .help("버전을 봅니다"),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(ArgAction::SetTrue)
+                .global(true)
+                .help("답을 JSON으로 냅니다 (오류는 {\"error\":{\"code\",\"detail\"}})"),
+        )
+        .arg(
+            Arg::new("yes")
+                .short('y')
+                .long("yes")
+                .action(ArgAction::SetTrue)
+                .global(true)
+                .help("쓰기 연산을 묻지 않고 실행합니다"),
+        )
+        .subcommand(
+            base("login")
+                .about("aiku.kr에 로그인합니다. 브라우저에서 연결을 허용하면 됩니다")
+                .override_usage("aiku login [옵션]")
+                .arg(
+                    Arg::new("no-browser")
+                        .long("no-browser")
+                        .action(ArgAction::SetTrue)
+                        .help("브라우저를 열지 않고 주소만 보여 줍니다"),
+                ),
+        )
+        .subcommand(
+            base("logout")
+                .about("로그아웃하고 이 컴퓨터에 저장된 로그인을 지웁니다")
+                .override_usage("aiku logout"),
+        )
+        .subcommand(
+            base("whoami")
+                .about("로그인한 회원과 권한 단계를 봅니다")
+                .override_usage("aiku whoami [옵션]"),
+        )
+        .subcommand(
+            base("completions")
+                .about("셸 자동 완성 스크립트를 냅니다 (bash, zsh, fish, powershell, elvish)")
+                .override_usage("aiku completions <셸>")
+                .arg(
+                    Arg::new("shell")
+                        .required(true)
+                        .value_name("셸")
+                        .value_parser(clap::value_parser!(clap_complete::Shell))
+                        .help("셸 이름"),
+                ),
+        );
+
+    match catalog {
+        None => {
+            root = root.after_help(
+                "\n로그인하면 쓸 수 있는 명령이 여기에 더 나옵니다. `aiku login`으로 시작하세요.",
+            );
+        }
+        Some(catalog) => {
+            let hidden = catalog.operations.len() - catalog.allowed_count();
+            let mut note = String::from(
+                "\n명령마다 `--help`로 인자를 볼 수 있습니다. 예: aiku members find --help",
+            );
+            if hidden > 0 {
+                note.push_str(&format!("\n권한이 없는 명령 {hidden}개는 숨겼습니다."));
+            }
+            root = root.after_help(note);
+            for node in tree(catalog) {
+                if BUILTINS.contains(&node.word.as_str()) {
+                    continue;
+                }
+                root = root.subcommand(node_command(&node, catalog, &["aiku"]));
+            }
+        }
+    }
+    root
+}
+
+/// The command words as a tree: areas, then subs or actions.
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub word: String,
+    pub op: Option<usize>,
+    pub children: Vec<Node>,
+}
+
+impl Node {
+    fn insert(&mut self, words: &[String], index: usize) {
+        match words.split_first() {
+            None => self.op = Some(index),
+            Some((first, rest)) => {
+                let child = match self.children.iter().position(|c| &c.word == first) {
+                    Some(i) => &mut self.children[i],
+                    None => {
+                        self.children.push(Node {
+                            word: first.clone(),
+                            op: None,
+                            children: Vec::new(),
+                        });
+                        self.children.last_mut().expect("just pushed")
+                    }
+                };
+                child.insert(rest, index);
+            }
+        }
+    }
+
+    /// Every operation under this node, itself included.
+    pub fn ops(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = self.op.into_iter().collect();
+        for child in &self.children {
+            out.extend(child.ops());
+        }
+        out
+    }
+}
+
+/// The areas in catalog order.
+pub fn tree(catalog: &Catalog) -> Vec<Node> {
+    let mut root = Node {
+        word: String::new(),
+        op: None,
+        children: Vec::new(),
+    };
+    for (i, op) in catalog.operations.iter().enumerate() {
+        root.insert(&op.command, i);
+    }
+    root.children
+}
+
+fn node_command(node: &Node, catalog: &Catalog, parents: &[&str]) -> Command {
+    let mut path: Vec<&str> = parents.to_vec();
+    path.push(&node.word);
+    let words = path.join(" ");
+    let ops = node.ops();
+    let all_hidden = ops.iter().all(|i| !catalog.operations[*i].allowed);
+    let mut cmd = base(node.word.clone()).hide(all_hidden);
+    if let Some(index) = node.op {
+        cmd = op_command(cmd, &catalog.operations[index], &words);
+    }
+    if !node.children.is_empty() {
+        if node.op.is_none() {
+            let actions: Vec<&str> = node.children.iter().map(|c| c.word.as_str()).collect();
+            cmd = cmd
+                .about(actions.join(" · "))
+                .override_usage(format!("{words} <명령>"))
+                .subcommand_required(true)
+                .arg_required_else_help(true);
+        }
+        for child in &node.children {
+            cmd = cmd.subcommand(node_command(child, catalog, &path));
+        }
+    }
+    cmd
+}
+
+fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
+    let fields = schema::fields(&op.input);
+    let mut after = Vec::new();
+    after.push(format!(
+        "\n종류: {}{}",
+        catalog::risk_label(&op.risk),
+        if op.allowed { "" } else { " (권한 없음)" }
+    ));
+    if op.risk == "high" {
+        after.push("aiku.kr에서 운영진이 확인해야 반영됩니다.".into());
+    }
+    if !op.examples.is_empty() {
+        after.push("\n이럴 때 씁니다:".into());
+        for example in &op.examples {
+            after.push(format!("  “{example}”"));
+        }
+    }
+    let mut cmd = cmd
+        .about(op.summary.clone())
+        .override_usage(format!("{words} [옵션]"))
+        .after_help(after.join("\n"));
+    let has_required = fields.iter().any(|f| f.required);
+    for field in &fields {
+        cmd = cmd.arg(field_arg(field, has_required));
+    }
+    cmd.arg(
+        Arg::new(INPUT_JSON)
+            .long(INPUT_JSON)
+            .value_name("JSON")
+            .help("인자 전체를 JSON 객체로 줍니다. 따로 준 옵션이 우선합니다"),
+    )
+}
+
+fn flag_of(field: &Field) -> String {
+    let flag = field.flag();
+    if RESERVED_FLAGS.contains(&flag.as_str()) {
+        format!("{flag}-value")
+    } else {
+        flag
+    }
+}
+
+fn field_arg(field: &Field, has_required: bool) -> Arg {
+    let mut help = field.description.clone().unwrap_or_default();
+    if let Some(default) = &field.default {
+        help.push_str(&format!(" 기본: {default}"));
+    }
+    if field.required {
+        help.push_str(" (필수)");
+    }
+    let mut arg = Arg::new(field.name.clone())
+        .long(flag_of(field))
+        .help(help.trim().to_string())
+        .value_name(field.type_label());
+    if field.kind == Kind::Boolean {
+        arg = arg
+            .num_args(0..=1)
+            .default_missing_value("true")
+            .value_name("true|false")
+            .value_parser(PossibleValuesParser::new(["true", "false"]));
+    } else if !field.choices.is_empty() {
+        arg = arg.value_parser(PossibleValuesParser::new(field.choices.clone()));
+    } else {
+        let checker = field.clone();
+        arg = arg.value_parser(move |raw: &str| checker.parse(raw).map(|_| raw.to_string()));
+    }
+    if field.is_array() {
+        arg = arg.action(ArgAction::Append);
+    }
+    if field.required {
+        arg = if has_required {
+            arg.required_unless_present(INPUT_JSON)
+        } else {
+            arg.required(true)
+        };
+    }
+    arg
+}
+
+/// The arguments object from the parsed flags (and `--input-json` under them).
+pub fn args_from(matches: &ArgMatches, op: &Operation) -> Result<Value, Failure> {
+    let mut map = match matches.get_one::<String>(INPUT_JSON) {
+        None => Map::new(),
+        Some(raw) => match serde_json::from_str::<Value>(raw) {
+            Ok(Value::Object(map)) => map,
+            _ => return Err(Failure::new(
+                code::USAGE,
+                "--input-json에는 JSON 객체를 주세요. 예: --input-json '{\"member\":\"홍길동\"}'",
+            )),
+        },
+    };
+    for field in schema::fields(&op.input) {
+        let values: Vec<&String> = match matches.get_many::<String>(&field.name) {
+            Some(values) => values.collect(),
+            None => continue,
+        };
+        let parse = |raw: &str| {
+            field
+                .parse(raw)
+                .map_err(|e| Failure::new(code::USAGE, format!("--{}: {e}", flag_of(&field))))
+        };
+        let value = if field.is_array() {
+            Value::Array(values.iter().map(|v| parse(v)).collect::<Result<_, _>>()?)
+        } else {
+            parse(values[0])?
+        };
+        map.insert(field.name.clone(), value);
+    }
+    Ok(Value::Object(map))
+}
+
+fn first_word(args: &[OsString]) -> Option<String> {
+    args.iter()
+        .skip(1)
+        .map(|a| a.to_string_lossy().to_string())
+        .find(|a| !a.starts_with('-'))
+}
+
+/// Runs `aiku` with these arguments and returns the exit code.
+pub fn run(args: Vec<OsString>) -> i32 {
+    let json = args.iter().skip(1).any(|a| a == "--json");
+    match run_inner(&args, json) {
+        Ok(code) => code,
+        Err(failure) => {
+            report(&failure, json);
+            failure.exit_code()
+        }
+    }
+}
+
+pub fn report(failure: &Failure, json: bool) {
+    if json {
+        println!("{}", failure.to_json());
+    } else {
+        term::print_failure(failure);
+    }
+}
+
+fn run_inner(args: &[OsString], json: bool) -> Result<i32, Failure> {
+    let first = first_word(args);
+    let flag = |names: &[&str]| args.iter().skip(1).any(|a| names.iter().any(|n| a == n));
+    let wants_help = flag(&["-h", "--help"]);
+    let wants_version = flag(&["-V", "--version"]);
+
+    let mut session = Session::open();
+    let builtin = first.as_deref().is_some_and(|w| BUILTINS.contains(&w));
+
+    if first.is_none() && !wants_help && !wants_version {
+        if !json && term::stdout_is_tty() && term::stdin_is_tty() {
+            return tui::launch();
+        }
+        // Not a terminal: print the help instead of opening the screen.
+        let catalog = session
+            .as_mut()
+            .ok()
+            .and_then(|s| catalog::load(s, Policy::CacheFirst).ok())
+            .map(|l| l.catalog);
+        let _ = build(catalog.as_ref()).print_help();
+        return Ok(0);
+    }
+
+    if wants_version && first.is_none() {
+        println!("aiku {}", env!("CARGO_PKG_VERSION"));
+        return Ok(0);
+    }
+
+    // An operation needs a sign-in; say so before anything else.
+    if !builtin && first.is_some() {
+        if let Err(failure) = &session {
+            return Err(failure.clone());
+        }
+    }
+
+    let needs_catalog = !builtin || first.as_deref() == Some("completions");
+    let mut checked = false;
+    let mut catalog = None;
+    if needs_catalog {
+        if let Ok(s) = session.as_mut() {
+            match catalog::load(s, Policy::CacheFirst) {
+                Ok(loaded) => {
+                    checked = loaded.checked;
+                    catalog = Some(loaded.catalog);
+                }
+                Err(failure) if first.is_some() && !builtin => return Err(failure),
+                Err(_) => {}
+            }
+        }
+    }
+
+    let mut matches = build(catalog.as_ref()).try_get_matches_from(args);
+    // A command missing from a cached catalog may be new: ask the gateway once.
+    if let (Err(err), false, Ok(s)) = (&matches, checked, session.as_mut()) {
+        if err.kind() == ErrorKind::InvalidSubcommand {
+            if let Ok(loaded) = catalog::load(s, Policy::Revalidate) {
+                catalog = Some(loaded.catalog);
+                matches = build(catalog.as_ref()).try_get_matches_from(args);
+            }
+        }
+    }
+    let matches = match matches {
+        Ok(matches) => matches,
+        Err(err) => return handle_clap_error(err, json),
+    };
+
+    let globals = Globals {
+        json: matches.get_flag("json"),
+        yes: matches.get_flag("yes"),
+    };
+    match matches.subcommand() {
+        Some(("login", sub)) => login(sub, &globals),
+        Some(("logout", _)) => logout(&globals),
+        Some(("whoami", _)) => whoami(session?, &globals),
+        Some(("completions", sub)) => {
+            let shell = *sub
+                .get_one::<clap_complete::Shell>("shell")
+                .expect("required by clap");
+            let mut cmd = build(catalog.as_ref());
+            clap_complete::generate(shell, &mut cmd, "aiku", &mut std::io::stdout());
+            Ok(0)
+        }
+        Some(_) => {
+            let catalog = catalog.ok_or_else(Failure::sign_in_first)?;
+            let (words, leaf) = command_path(&matches);
+            let op = catalog
+                .operations
+                .iter()
+                .find(|op| op.command == words)
+                .ok_or_else(|| {
+                    Failure::new(
+                        code::USAGE,
+                        format!("모르는 명령입니다: {}", words.join(" ")),
+                    )
+                })?;
+            let args = args_from(leaf, op)?;
+            run_operation(&mut session?, op, args, &globals)
+        }
+        None => {
+            let _ = build(catalog.as_ref()).print_help();
+            Ok(0)
+        }
+    }
+}
+
+struct Globals {
+    json: bool,
+    yes: bool,
+}
+
+fn command_path(matches: &ArgMatches) -> (Vec<String>, &ArgMatches) {
+    let mut words = Vec::new();
+    let mut current = matches;
+    while let Some((name, sub)) = current.subcommand() {
+        words.push(name.to_string());
+        current = sub;
+    }
+    (words, current)
+}
+
+fn handle_clap_error(err: clap::Error, json: bool) -> Result<i32, Failure> {
+    match err.kind() {
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+            let _ = err.print();
+            Ok(0)
+        }
+        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand if !json => {
+            let _ = err.print();
+            Ok(2)
+        }
+        _ => Err(usage_failure(&err)),
+    }
+}
+
+/// clap's error in plain Korean.
+pub fn usage_failure(err: &clap::Error) -> Failure {
+    let context = |kind| err.get(kind).map(|v| v.to_string());
+    let arg = context(ContextKind::InvalidArg).unwrap_or_default();
+    let value = context(ContextKind::InvalidValue).unwrap_or_default();
+    let suggestion = context(ContextKind::SuggestedSubcommand)
+        .or_else(|| context(ContextKind::SuggestedArg))
+        .map(|s| format!(" 혹시 `{s}`인가요?"))
+        .unwrap_or_default();
+    let detail = match err.kind() {
+        ErrorKind::MissingRequiredArgument => format!("꼭 줘야 하는 값이 빠졌습니다: {arg}"),
+        ErrorKind::InvalidValue => {
+            let valid = context(ContextKind::ValidValue)
+                .map(|v| format!(" 쓸 수 있는 값: {v}"))
+                .unwrap_or_default();
+            if value.is_empty() {
+                format!("{arg}에 값을 주세요.{valid}")
+            } else {
+                format!("{arg}에 '{value}'는 쓸 수 없습니다.{valid}")
+            }
+        }
+        ErrorKind::ValueValidation => {
+            let why = std::error::Error::source(err)
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+            format!("{arg}의 값 '{value}'가 맞지 않습니다: {why}")
+        }
+        ErrorKind::UnknownArgument => format!("모르는 옵션입니다: {arg}.{suggestion}"),
+        ErrorKind::InvalidSubcommand => format!("모르는 명령입니다: {value}.{suggestion}"),
+        ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+            "명령을 하나 더 붙여 주세요.".to_string()
+        }
+        ErrorKind::ArgumentConflict => format!("함께 쓸 수 없는 옵션입니다: {arg}"),
+        ErrorKind::TooManyValues | ErrorKind::WrongNumberOfValues => {
+            format!("값이 너무 많거나 적습니다: {arg}")
+        }
+        _ => {
+            let rendered = err.render().to_string();
+            let first = rendered
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim_start_matches("error: ");
+            format!("명령을 읽지 못했습니다: {first}")
+        }
+    };
+    Failure::new(
+        code::USAGE,
+        format!("{} 사용법은 `--help`로 보세요.", detail.trim_end()),
+    )
+}
+
+fn login(matches: &ArgMatches, globals: &Globals) -> Result<i32, Failure> {
+    let actor = auth::login(&LoginOptions {
+        open_browser: !matches.get_flag("no-browser"),
+        json: globals.json,
+    })?;
+    if globals.json {
+        println!(
+            "{}",
+            serde_json::to_string(&actor).expect("an actor serialises")
+        );
+    }
+    Ok(0)
+}
+
+fn logout(globals: &Globals) -> Result<i32, Failure> {
+    let outcome = auth::logout()?;
+    let (state, text) = match outcome {
+        LoggedOut::NotSignedIn => ("not_signed_in", "로그인되어 있지 않습니다."),
+        LoggedOut::Done => ("signed_out", "로그아웃했습니다."),
+        LoggedOut::DoneOffline => (
+            "signed_out_offline",
+            "이 컴퓨터에서 로그아웃했습니다. 서버에는 알리지 못했지만 토큰은 지웠습니다.",
+        ),
+    };
+    if globals.json {
+        println!("{}", serde_json::json!({ "status": state }));
+    } else {
+        println!("{text}");
+    }
+    Ok(0)
+}
+
+fn whoami(mut session: Session, globals: &Globals) -> Result<i32, Failure> {
+    let loaded = catalog::load(&mut session, Policy::Revalidate)?;
+    let actor = loaded.catalog.actor;
+    if globals.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "id": actor.id,
+                "name": actor.name,
+                "generation": actor.generation,
+                "level": actor.level,
+                "base_url": session.api().base(),
+            })
+        );
+        return Ok(0);
+    }
+    let value = serde_json::json!({
+        "이름": actor.name,
+        "기수": actor.generation,
+        "권한": catalog::level_label(&actor.level),
+        "회원 id": actor.id,
+        "서버": session.api().base(),
+    });
+    term::print_lines(&render::render(&value, term::width()));
+    if !loaded.checked {
+        term::print_lines(&[vec![Seg {
+            text: "(서버에 닿지 않아 저장된 정보를 보여 줍니다)".into(),
+            tone: Tone::Muted,
+        }]]);
+    }
+    Ok(0)
+}
+
+/// The lines that show what a write will send.
+pub fn preview_lines(op: &Operation, args: &Value) -> Vec<render::Line> {
+    let mut lines = vec![vec![
+        Seg {
+            text: format!("{} ", catalog::risk_label(&op.risk)),
+            tone: Tone::Title,
+        },
+        Seg {
+            text: format!("aiku {}", op.words()),
+            tone: Tone::Header,
+        },
+    ]];
+    if op.risk == "high" {
+        lines.push(vec![Seg {
+            text: "aiku.kr에서 운영진이 확인해야 반영됩니다.".into(),
+            tone: Tone::Muted,
+        }]);
+    }
+    lines.push(vec![Seg {
+        text: "보낼 내용".into(),
+        tone: Tone::Muted,
+    }]);
+    match args.as_object() {
+        Some(map) if !map.is_empty() => {
+            for mut line in render::render(args, 100) {
+                line.insert(
+                    0,
+                    Seg {
+                        text: "  ".into(),
+                        tone: Tone::Plain,
+                    },
+                );
+                lines.push(line);
+            }
+        }
+        _ => lines.push(vec![Seg {
+            text: "  (인자 없음)".into(),
+            tone: Tone::Muted,
+        }]),
+    }
+    lines
+}
+
+fn run_operation(
+    session: &mut Session,
+    op: &Operation,
+    args: Value,
+    globals: &Globals,
+) -> Result<i32, Failure> {
+    if op.is_write() && !globals.yes {
+        term::eprint_lines(&preview_lines(op, &args));
+        if !term::stdin_is_tty() {
+            return Err(Failure::new(
+                code::CONFIRM_REQUIRED,
+                "쓰기 연산은 확인이 필요합니다. 확인 없이 실행하려면 --yes를 붙이세요.",
+            ));
+        }
+        if !term::confirm("실행할까요?") {
+            return Err(Failure::new(code::CANCELLED, "실행하지 않았습니다."));
+        }
+    }
+    let result = session.call(&op.name, &args)?;
+    if globals.json {
+        let mut out = std::io::stdout();
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string(&result).expect("a JSON value serialises")
+        );
+    } else {
+        term::print_lines(&render::render(&result, term::width()));
+    }
+    Ok(0)
+}
+
+/// The base URL shown to people: without the scheme, and only when it is not aiku.kr.
+pub fn custom_base() -> Option<String> {
+    let base = paths::base_url();
+    (base != paths::DEFAULT_BASE_URL).then(|| {
+        base.trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .to_string()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn catalog() -> Catalog {
+        Catalog::parse(json!({
+            "actor": { "id": "m-1", "name": "홍길동", "generation": "7기", "level": "president" },
+            "operations": [
+                {
+                    "name": "members.find", "command": ["members", "find"], "summary": "회원을 찾습니다.",
+                    "risk": "read", "allowed": true,
+                    "input": { "type": "object", "properties": {
+                        "query": { "type": "string" },
+                        "generation": { "type": "integer", "exclusiveMinimum": 0 }
+                    }, "required": ["query"] }
+                },
+                {
+                    "name": "attendance.set", "command": ["attendance", "set"], "summary": "출결을 고칩니다.",
+                    "risk": "low", "allowed": true,
+                    "input": { "type": "object", "properties": {
+                        "status": { "type": "string", "enum": ["출석", "결석"] },
+                        "tags": { "type": "array", "items": { "type": "string" } },
+                        "excused": { "type": "boolean" }
+                    }, "required": ["status"] }
+                },
+                {
+                    "name": "points.rules.list", "command": ["points", "rules", "list"], "summary": "규칙.",
+                    "risk": "read", "allowed": false, "input": { "type": "object", "properties": {} }
+                }
+            ]
+        }))
+        .unwrap()
+    }
+
+    fn parse(args: &[&str]) -> Result<ArgMatches, clap::Error> {
+        build(Some(&catalog())).try_get_matches_from(args)
+    }
+
+    #[test]
+    fn the_command_tree_is_valid() {
+        build(Some(&catalog())).debug_assert();
+        build(None).debug_assert();
+    }
+
+    #[test]
+    fn flags_become_typed_arguments() {
+        let catalog = catalog();
+        let m = parse(&[
+            "aiku",
+            "members",
+            "find",
+            "--query",
+            "홍",
+            "--generation",
+            "7",
+        ])
+        .unwrap();
+        let (words, leaf) = command_path(&m);
+        assert_eq!(words, ["members", "find"]);
+        let args = args_from(leaf, &catalog.operations[0]).unwrap();
+        assert_eq!(args, json!({ "query": "홍", "generation": 7 }));
+    }
+
+    #[test]
+    fn enums_arrays_and_booleans() {
+        let catalog = catalog();
+        let m = parse(&[
+            "aiku",
+            "attendance",
+            "set",
+            "--status",
+            "출석",
+            "--tags",
+            "a",
+            "--tags",
+            "b",
+            "--excused",
+        ])
+        .unwrap();
+        let (_, leaf) = command_path(&m);
+        let args = args_from(leaf, &catalog.operations[1]).unwrap();
+        assert_eq!(
+            args,
+            json!({ "status": "출석", "tags": ["a", "b"], "excused": true })
+        );
+        let err = parse(&["aiku", "attendance", "set", "--status", "지각"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidValue);
+        assert!(usage_failure(&err).detail.contains("출석"));
+    }
+
+    #[test]
+    fn required_flags_and_korean_errors() {
+        let err = parse(&["aiku", "members", "find"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::MissingRequiredArgument);
+        assert!(usage_failure(&err).detail.contains("--query"));
+        let err = parse(&[
+            "aiku",
+            "members",
+            "find",
+            "--query",
+            "a",
+            "--generation",
+            "0",
+        ])
+        .unwrap_err();
+        assert!(
+            usage_failure(&err).detail.contains("1 이상"),
+            "{:?}",
+            usage_failure(&err)
+        );
+    }
+
+    #[test]
+    fn input_json_satisfies_required_flags() {
+        let catalog = catalog();
+        let m = parse(&[
+            "aiku",
+            "members",
+            "find",
+            "--input-json",
+            r#"{"query":"홍"}"#,
+        ])
+        .unwrap();
+        let (_, leaf) = command_path(&m);
+        assert_eq!(
+            args_from(leaf, &catalog.operations[0]).unwrap(),
+            json!({ "query": "홍" })
+        );
+    }
+
+    #[test]
+    fn three_word_commands_and_hidden_operations() {
+        assert!(parse(&["aiku", "points", "rules", "list"]).is_ok());
+        let help = build(Some(&catalog())).render_help().to_string();
+        assert!(help.contains("members"));
+        assert!(!help.contains("points"), "{help}");
+        assert!(help.contains("권한이 없는 명령 1개"));
+    }
+}

@@ -1,0 +1,327 @@
+//! An operation's arguments, read from the JSON Schema (draft 2020-12) that zod writes:
+//! one field per property, which the CLI turns into a flag and the TUI into a form row.
+
+use serde_json::{Map, Number, Value};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    String,
+    Integer,
+    Number,
+    Boolean,
+    /// Objects, mixed types and anything else: typed as JSON.
+    Json,
+    Array(Box<Kind>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    /// The property name, `include_ob`.
+    pub name: String,
+    pub kind: Kind,
+    pub required: bool,
+    pub description: Option<String>,
+    /// The allowed values, as written on the command line.
+    pub choices: Vec<String>,
+    pub minimum: Option<f64>,
+    pub maximum: Option<f64>,
+    pub format: Option<String>,
+    pub default: Option<Value>,
+}
+
+/// The fields of an object schema, in the schema's order.
+pub fn fields(input: &Value) -> Vec<Field> {
+    let Some(properties) = input.get("properties").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let required: Vec<&str> = input
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    properties
+        .iter()
+        .map(|(name, schema)| field(name, schema, required.contains(&name.as_str())))
+        .collect()
+}
+
+/// The schema itself, or the first branch of `anyOf` / `oneOf` that is not `null`.
+fn unwrap_nullable(schema: &Value) -> &Value {
+    for key in ["anyOf", "oneOf"] {
+        if let Some(branches) = schema.get(key).and_then(Value::as_array) {
+            let real: Vec<&Value> = branches
+                .iter()
+                .filter(|b| b.get("type").and_then(Value::as_str) != Some("null"))
+                .collect();
+            if real.len() == 1 {
+                return real[0];
+            }
+        }
+    }
+    schema
+}
+
+fn type_name(schema: &Value) -> Option<&str> {
+    match schema.get("type") {
+        Some(Value::String(name)) => Some(name),
+        Some(Value::Array(names)) => {
+            let real: Vec<&str> = names
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|n| *n != "null")
+                .collect();
+            (real.len() == 1).then(|| real[0])
+        }
+        _ => None,
+    }
+}
+
+fn kind_of(schema: &Value) -> Kind {
+    let schema = unwrap_nullable(schema);
+    match type_name(schema) {
+        Some("string") => Kind::String,
+        Some("integer") => Kind::Integer,
+        Some("number") => Kind::Number,
+        Some("boolean") => Kind::Boolean,
+        Some("array") => Kind::Array(Box::new(
+            schema.get("items").map(kind_of).unwrap_or(Kind::Json),
+        )),
+        Some(_) => Kind::Json,
+        None => {
+            // An enum or const without a type: take the type of its values.
+            let values = choices_of(schema);
+            if !values.is_empty() {
+                match schema.get("enum").and_then(|e| e.get(0)) {
+                    Some(Value::Number(n)) if n.is_i64() => Kind::Integer,
+                    Some(Value::Number(_)) => Kind::Number,
+                    _ => Kind::String,
+                }
+            } else {
+                Kind::Json
+            }
+        }
+    }
+}
+
+fn choices_of(schema: &Value) -> Vec<String> {
+    let schema = unwrap_nullable(schema);
+    let values: Vec<&Value> = if let Some(values) = schema.get("enum").and_then(Value::as_array) {
+        values.iter().collect()
+    } else if let Some(value) = schema.get("const") {
+        vec![value]
+    } else {
+        Vec::new()
+    };
+    values
+        .into_iter()
+        .filter_map(|v| match v {
+            Value::String(s) => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            Value::Bool(b) => Some(b.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn field(name: &str, schema: &Value, required: bool) -> Field {
+    let inner = unwrap_nullable(schema);
+    let get_f64 = |key: &str| inner.get(key).and_then(Value::as_f64);
+    // zod writes Number.MAX_SAFE_INTEGER as the bound of .int(); that is no real limit.
+    let bound = |v: Option<f64>| v.filter(|b| b.abs() < 9.0e15);
+    let kind = kind_of(schema);
+    // An integer above 0 is an integer of at least 1.
+    let step = if kind == Kind::Integer { 1.0 } else { 0.0 };
+    let minimum = get_f64("minimum").or(get_f64("exclusiveMinimum").map(|m| m + step));
+    let maximum = get_f64("maximum").or(get_f64("exclusiveMaximum").map(|m| m - step));
+    Field {
+        name: name.to_string(),
+        kind,
+        required,
+        description: schema
+            .get("description")
+            .or_else(|| inner.get("description"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        choices: choices_of(schema),
+        minimum: bound(minimum),
+        maximum: bound(maximum),
+        format: inner
+            .get("format")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        default: schema
+            .get("default")
+            .or_else(|| inner.get("default"))
+            .cloned(),
+    }
+}
+
+impl Field {
+    /// `--include-ob`, without the dashes.
+    pub fn flag(&self) -> String {
+        self.name.replace('_', "-")
+    }
+
+    pub fn is_array(&self) -> bool {
+        matches!(self.kind, Kind::Array(_))
+    }
+
+    /// A short Korean name for the type, shown in help and in the form.
+    pub fn type_label(&self) -> String {
+        if !self.choices.is_empty() {
+            return "선택".into();
+        }
+        label_of(&self.kind, self.format.as_deref())
+    }
+
+    /// Reads one value as typed. Arrays read one item per call.
+    pub fn parse(&self, raw: &str) -> Result<Value, String> {
+        let kind = match &self.kind {
+            Kind::Array(item) => item.as_ref(),
+            kind => kind,
+        };
+        if !self.choices.is_empty() && !self.choices.iter().any(|c| c == raw) {
+            return Err(format!(
+                "다음 중 하나여야 합니다: {}",
+                self.choices.join(", ")
+            ));
+        }
+        let value = parse_kind(kind, raw)?;
+        if let Some(n) = value.as_f64() {
+            if let Some(min) = self.minimum {
+                if n < min {
+                    return Err(format!("{} 이상이어야 합니다", trim_number(min)));
+                }
+            }
+            if let Some(max) = self.maximum {
+                if n > max {
+                    return Err(format!("{} 이하여야 합니다", trim_number(max)));
+                }
+            }
+        }
+        Ok(value)
+    }
+}
+
+fn label_of(kind: &Kind, format: Option<&str>) -> String {
+    match kind {
+        Kind::String if format == Some("uuid") => "id".into(),
+        Kind::String if format == Some("date") => "날짜".into(),
+        Kind::String => "글".into(),
+        Kind::Integer => "정수".into(),
+        Kind::Number => "수".into(),
+        Kind::Boolean => "예/아니오".into(),
+        Kind::Json => "JSON".into(),
+        Kind::Array(item) => format!("{} 여러 개", label_of(item, None)),
+    }
+}
+
+fn trim_number(n: f64) -> String {
+    if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        n.to_string()
+    }
+}
+
+fn parse_kind(kind: &Kind, raw: &str) -> Result<Value, String> {
+    match kind {
+        Kind::String => Ok(Value::String(raw.to_string())),
+        Kind::Integer => raw
+            .trim()
+            .parse::<i64>()
+            .map(|n| Value::Number(n.into()))
+            .map_err(|_| "정수를 넣어 주세요".to_string()),
+        Kind::Number => raw
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .and_then(Number::from_f64)
+            .map(Value::Number)
+            .ok_or_else(|| "수를 넣어 주세요".to_string()),
+        Kind::Boolean => match raw.trim().to_ascii_lowercase().as_str() {
+            "true" | "yes" | "y" | "1" | "예" => Ok(Value::Bool(true)),
+            "false" | "no" | "n" | "0" | "아니오" => Ok(Value::Bool(false)),
+            _ => Err("true 또는 false를 넣어 주세요".to_string()),
+        },
+        Kind::Json | Kind::Array(_) => {
+            serde_json::from_str(raw).map_err(|err| format!("JSON으로 읽지 못했습니다: {err}"))
+        }
+    }
+}
+
+/// Collects typed values into the object sent to the gateway, leaving out what is unset.
+pub fn args_object(values: impl IntoIterator<Item = (String, Value)>) -> Value {
+    let mut map = Map::new();
+    for (key, value) in values {
+        map.insert(key, value);
+    }
+    Value::Object(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn schema() -> Value {
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "member": { "type": "string", "minLength": 1, "description": "회원 이름 또는 id." },
+                "generation": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991_i64 },
+                "within": { "type": "number", "minimum": 0, "maximum": 20 },
+                "include_ob": { "type": "boolean" },
+                "status": { "type": "string", "enum": ["출석", "지각", "결석"] },
+                "session": { "type": "string", "format": "uuid" },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+            },
+            "required": ["member"],
+            "additionalProperties": false
+        })
+    }
+
+    #[test]
+    fn reads_fields_in_order_with_types() {
+        let fields = fields(&schema());
+        let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "member",
+                "generation",
+                "within",
+                "include_ob",
+                "status",
+                "session",
+                "tags",
+                "note"
+            ]
+        );
+        assert!(fields[0].required);
+        assert!(!fields[1].required);
+        assert_eq!(fields[1].kind, Kind::Integer);
+        assert_eq!(fields[1].maximum, None, "MAX_SAFE_INTEGER is no real bound");
+        assert_eq!(fields[3].flag(), "include-ob");
+        assert_eq!(fields[4].choices, ["출석", "지각", "결석"]);
+        assert_eq!(fields[5].type_label(), "id");
+        assert_eq!(fields[6].kind, Kind::Array(Box::new(Kind::String)));
+        assert_eq!(fields[7].kind, Kind::String);
+    }
+
+    #[test]
+    fn parses_values_with_korean_errors() {
+        let fields = fields(&schema());
+        assert_eq!(fields[1].parse("8"), Ok(json!(8)));
+        assert_eq!(fields[1].parse("8기"), Err("정수를 넣어 주세요".into()));
+        assert_eq!(fields[2].parse("21"), Err("20 이하여야 합니다".into()));
+        assert_eq!(fields[3].parse("false"), Ok(json!(false)));
+        assert!(fields[4]
+            .parse("조퇴")
+            .unwrap_err()
+            .contains("출석, 지각, 결석"));
+        assert_eq!(fields[6].parse("a"), Ok(json!("a")));
+    }
+}

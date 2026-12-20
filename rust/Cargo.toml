@@ -1,0 +1,13 @@
+[workspace]
+members = ["aiku"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.82"
+repository = "https://github.com/AIKU-Official/aiku-cli"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

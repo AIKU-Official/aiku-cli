@@ -3,7 +3,8 @@
 AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿는 연산을 한 곳에 정의하는 저장소입니다.
 
 - `packages/core` (`@aiku/core`): 연산 카탈로그. 연산 하나의 이름, 입력 스키마(zod), 설명, 필요한 권한, 위험도, DB 함수를 `defineOp`로 정의합니다. CLI 명령과 MCP 도구(`aiku-mcp`)는 모두 이 카탈로그에서 만들어집니다.
-- `packages/cli` (`@aiku/cli`): `aiku` 명령.
+- `rust/` (`aiku`): `aiku` 명령. Windows, macOS, Linux에서 돌아가는 실행 파일 하나이고, aiku.kr에 로그인해 연산을 실행합니다.
+- `packages/cli` (`@aiku/cli`): 예전 TypeScript `aiku` 명령. 로컬 Supabase 스택에 바로 붙는 `--local`용으로 당분간 둡니다.
 
 연산이 실제로 실행되는 곳은 [aiku-page](https://github.com/AIKU-Official/aiku-page)의 `supabase/migrations`에 있는 `ops` 스키마 함수입니다. 스키마는 aiku-page에서만 바꿉니다.
 
@@ -27,16 +28,56 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## aiku 명령
 
+### 설치
+
+[Releases](https://github.com/AIKU-Official/aiku-cli/releases)에서 내 컴퓨터에 맞는 파일을 받아 압축을 풀고, `aiku`(Windows는 `aiku.exe`)를 `PATH`에 있는 폴더에 넣습니다. 파일마다 `.sha256`이 함께 있습니다.
+
+| 컴퓨터               | 파일                                     |
+| -------------------- | ---------------------------------------- |
+| macOS (Apple 실리콘) | `aiku-<버전>-aarch64-apple-darwin`       |
+| macOS (Intel)        | `aiku-<버전>-x86_64-apple-darwin`        |
+| Windows              | `aiku-<버전>-x86_64-pc-windows-msvc`     |
+| Windows (ARM)        | `aiku-<버전>-aarch64-pc-windows-msvc`    |
+| Linux                | `aiku-<버전>-x86_64-unknown-linux-musl`  |
+| Linux (ARM)          | `aiku-<버전>-aarch64-unknown-linux-musl` |
+
+macOS에서 처음 열 때 막히면 `xattr -d com.apple.quarantine ./aiku`를 한 번 실행합니다. 소스에서 만들려면 Rust를 깔고 `cargo install --path rust/aiku`.
+
+### 로그인
+
 ```sh
-aiku --local --as <회원 id> points at-risk --season 26-2 --kind 세미나
-aiku --local members get --member 홍길동 --generation 8 --json
+aiku login
+```
+
+브라우저가 열리고 터미널에 코드(예: `WDJB-MJHT`)가 크게 나옵니다. aiku.kr에 로그인한 브라우저에서 같은 코드인지 확인하고 연결을 누르면 끝납니다. 브라우저가 없는 곳에서는 `aiku login --no-browser`로 주소만 받아 휴대폰에서 열어도 됩니다. 명단에 있고 사이트 계정이 연결된 회원만 연결할 수 있습니다.
+
+- `aiku whoami`: 로그인한 회원과 권한 단계.
+- `aiku logout`: 서버에 토큰을 돌려주고 이 컴퓨터에서 지웁니다.
+
+로그인은 설정 폴더의 `aiku/credentials.json`(macOS `~/Library/Application Support`, Linux `~/.config`, Windows `%APPDATA%`)에 저장되고, 이 파일은 나만 읽을 수 있습니다. aiku-mcp의 stdio 모드도 같은 파일을 씁니다. 토큰은 알아서 갱신되고, 갱신이 안 되면 `aiku login`을 다시 하라고 알려 줍니다.
+
+### 쓰기
+
+```sh
+aiku                                   # 명령 화면
+aiku --help                            # 쓸 수 있는 명령
+aiku members find --query 홍
+aiku members get --member 홍길동 --generation 8 --json
+aiku points at-risk --season 26-2 --kind 세미나
 aiku points at-risk --help
 ```
 
-- `--local`: 로컬 Supabase 스택에 `aiku_agent`로 연결합니다. 연결 URL은 환경변수 `AIKU_AGENT_DB_URL`이나,
-  aiku-page에서 `pnpm db:agent:local`이 만드는 `.env.agent.local`에서 읽습니다. 운영 DB에는 아직 연결하지 않습니다.
-- `--as`: 누구의 권한으로 실행할지(회원 id). 없으면 `AIKU_ACTOR`.
-- `--json`: 답을 JSON 한 줄로.
+- `aiku`만 치면 명령 화면이 열립니다. 왼쪽에서 명령을 고르고(`/`로 찾기), Enter로 인자를 넣는 양식을 열어 실행합니다. 결과는 오른쪽에 나옵니다.
+- 명령은 `aiku <영역> [하위] <동작>` 꼴이고, 연산 하나가 명령 하나입니다. 명령 목록은 aiku.kr(`GET /api/ops`)에서 받아 캐시해 두므로, 인터넷이 끊겨도 `--help`는 됩니다. 권한이 없는 명령은 목록에서 빠지고, 명령 화면에서는 흐리게 `권한 없음`으로 보입니다.
+- 인자는 옵션으로 줍니다. 꼭 줘야 하는 값은 도움말에 `(필수)`로, 고를 수 있는 값은 그 목록으로 나옵니다. `--input-json '{"member":"홍길동"}'`로 한 번에 줘도 됩니다.
+- 쓰기 연산은 보낼 내용을 먼저 보여 주고 실행할지 묻습니다. 묻지 않으려면 `--yes`. 스크립트처럼 터미널이 아닌 곳에서는 `--yes`가 없으면 실행하지 않습니다.
+- `--json`: 답을 JSON 한 줄로. 오류는 `{"error":{"code","detail"}}`로 나오고 종료 코드가 0이 아닙니다.
+- `AIKU_URL`: 붙을 서버. 기본은 `https://aiku.kr`, 개발 중에는 `AIKU_URL=http://localhost:3000`.
+- `aiku completions <bash|zsh|fish|powershell|elvish>`: 셸 자동 완성 스크립트.
+
+오류는 코드와 한국어 설명으로 나옵니다. 종료 코드: 2 명령을 잘못 씀, 3 로그인 필요, 4 `OPS_FORBIDDEN`, 5 `OPS_NOT_FOUND`, 6 `OPS_AMBIGUOUS`, 7 `OPS_INVALID_ARGS`, 8 서버에 닿지 않음(`OPS_UNAVAILABLE` 포함), 9 쓰기를 실행하지 않음.
+
+예전 TypeScript 명령(`packages/cli`)은 로컬 스택에 바로 붙습니다: `aiku --local --as <회원 id> ...`. 연결 URL은 `AIKU_AGENT_DB_URL`이나 aiku-page에서 `pnpm db:agent:local`이 만드는 `.env.agent.local`에서 읽습니다.
 
 ## 개발
 
@@ -47,6 +88,18 @@ pnpm install
 pnpm typecheck && pnpm test
 pnpm build && node packages/cli/dist/aiku.mjs --version
 ```
+
+`aiku`(Rust)는 `rust/`에 있습니다.
+
+```sh
+cd rust
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo run --example mock_gateway -- 4010            # 테스트용 가짜 aiku.kr (로그인은 두 번 기다린 뒤 승인)
+AIKU_URL=http://127.0.0.1:4010 cargo run -- login --no-browser
+```
+
+명령 화면의 첫 화면은 `aiku/tests/snapshots/home.txt`에 글자로 남겨 두고 테스트가 비교합니다. 화면을 바꿨다면 `UPDATE_SNAPSHOTS=1 cargo test --test tui`로 다시 만듭니다.
+`v*` 태그를 푸시하면 `.github/workflows/release.yml`이 여섯 가지 실행 파일을 만들어 Release에 올립니다.
 
 `packages/core/src/ops.types.ts`는 DB에서 만든 파일입니다. aiku-page에서 `pnpm db:types:ops`로 다시 만듭니다.
 카탈로그의 `rpc`가 이 파일에 없는 함수를 가리키면 타입 검사가 실패합니다.

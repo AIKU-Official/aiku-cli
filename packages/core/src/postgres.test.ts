@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog } from "./index";
-import { assertLocalDatabase, createPostgresRunner, readAgentEnv } from "./postgres";
+import { assertLocalDatabase, connectAgent, createPostgresRunner, readAgentEnv } from "./postgres";
 
 describe("assertLocalDatabase", () => {
   it("accepts the local stack and refuses anything else", () => {
@@ -15,6 +15,21 @@ describe("assertLocalDatabase", () => {
         "postgresql://aiku_agent:x@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres",
       ),
     ).toThrow(/로컬/);
+  });
+});
+
+describe("connectAgent", () => {
+  const pooler =
+    "postgresql://aiku_agent.x:y@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres";
+
+  it("reaches another host only when asked to, as aiku.kr's server does", async () => {
+    expect(() => connectAgent({ url: pooler })).toThrow(/로컬/);
+    // postgres.js connects on the first query, so nothing is dialled here.
+    const agent = connectAgent({ url: pooler, remote: true });
+    await expect(agent.run("홍길동", catalog[0]!, {})).rejects.toMatchObject({
+      code: "OPS_INVALID_ARGS",
+    });
+    await agent.close();
   });
 });
 
@@ -69,6 +84,14 @@ describe.skipIf(!local.url || !local.actor)("against the local stack", () => {
       await expect(stranger(op("seasons.resolve"), {})).rejects.toMatchObject({
         code: "OPS_FORBIDDEN",
       });
+      const agent = connectAgent({ url: local.url! });
+      try {
+        expect(
+          await agent.allowed("00000000-0000-4000-8000-000000000000", ["seasons:read"]),
+        ).toEqual({ "seasons:read": false });
+      } finally {
+        await agent.close();
+      }
     } finally {
       await officer.close();
       await stranger.close();

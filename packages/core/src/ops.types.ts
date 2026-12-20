@@ -15,6 +15,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      actor_allowed: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       actor_can: {
         Args: { p_actor: string; p_capability: string }
         Returns: boolean

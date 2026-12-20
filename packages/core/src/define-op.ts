@@ -10,7 +10,10 @@ export type OpRisk = "read" | "low" | "high";
 
 /** One operation: the only kind of thing an agent can do to the AIKU database. */
 export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
-  /** "area.action", e.g. "attendance.set". The CLI shows it as `aiku attendance set`. */
+  /**
+   * "area.action", e.g. "attendance.set", which the CLI shows as `aiku attendance set`;
+   * or "area.sub.action", e.g. "points.entries.add", as `aiku points entries add`.
+   */
   name: string;
   /** One line, in Korean, saying what the operation does. Shown as the tool's description. */
   summary: string;
@@ -27,21 +30,26 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
 
 export type Op<Input extends z.ZodObject = z.ZodObject> = Readonly<
   OpDefinition<Input> & {
-    /** The MCP tool name, "attendance_set". */
+    /** The MCP tool name: the words joined by "_", "attendance_set". */
     toolName: string;
-    /** The CLI words, ["attendance", "set"]. */
-    command: readonly [string, string];
+    /** The CLI words, two or three, with "_" written as "-": ["attendance", "set"]. */
+    command: OpCommand;
   }
 >;
 
-const NAME = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
+/** The CLI words of an operation: `aiku <area> <action>` or `aiku <area> <sub> <action>`. */
+export type OpCommand = readonly [string, string] | readonly [string, string, string];
+
+const NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$/;
 const RPC = /^[a-z][a-z0-9_]*$/;
 const CAPABILITY = /^[a-z][a-z0-9_]*:(read|write|decide|assign|revert)$/;
 
 /** Checks an operation's definition and adds the names the CLI and MCP use for it. */
 export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Input>): Op<Input> {
   if (!NAME.test(definition.name)) {
-    throw new Error(`Operation name "${definition.name}" must look like "area.action".`);
+    throw new Error(
+      `Operation name "${definition.name}" must look like "area.action" or "area.sub.action".`,
+    );
   }
   if (!RPC.test(definition.rpc)) {
     throw new Error(
@@ -59,11 +67,11 @@ export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Inp
   if (!definition.summary.trim()) {
     throw new Error(`Operation ${definition.name} needs a summary.`);
   }
-  const [area, action] = definition.name.split(".") as [string, string];
+  const words = definition.name.split(".");
   return Object.freeze({
     ...definition,
-    toolName: `${area}_${action}`,
-    command: [area, action.replaceAll("_", "-")] as const,
+    toolName: words.join("_"),
+    command: Object.freeze(words.map((word) => word.replaceAll("_", "-"))) as unknown as OpCommand,
   });
 }
 
