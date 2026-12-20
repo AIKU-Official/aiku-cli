@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { catalog, defineCatalog, defineOp } from "./index";
+import { defineCatalog, defineOp } from "./index";
 
 const sample = {
   name: "attendance.bulk_set",
@@ -32,9 +32,5 @@ describe("defineOp", () => {
 describe("defineCatalog", () => {
   it("refuses two operations with one name", () => {
     expect(() => defineCatalog([defineOp(sample), defineOp(sample)])).toThrow(/both called/);
-  });
-
-  it("starts empty", () => {
-    expect(catalog).toEqual([]);
   });
 });

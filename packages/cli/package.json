@@ -1,6 +1,6 @@
 {
   "name": "@aiku/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The aiku command: AIKU's operations from a terminal, generated from the @aiku/core catalog.",
   "type": "module",
@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@aiku/core": "workspace:*",
-    "commander": "^15.1.0"
+    "commander": "^15.1.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",

@@ -1,17 +1,19 @@
 {
   "name": "@aiku/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "AIKU's operation catalog: every operation an agent or officer may run against the AIKU database, defined once.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./postgres": "./src/postgres.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run"
   },
   "dependencies": {
+    "postgres": "^3.4.11",
     "zod": "^4.6.5"
   },
   "devDependencies": {
