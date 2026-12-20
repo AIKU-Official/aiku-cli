@@ -30,10 +30,10 @@ export type Database = {
       history_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       is_ob: { Args: { p_grade: string }; Returns: boolean }
       member_brief: { Args: { p_member: string }; Returns: Json }
-      member_info_areas: { Args: never; Returns: string[] }
       members_find: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_roster: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      personal_areas: { Args: never; Returns: string[] }
       points_at_risk: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_period: {
         Args: { p_season: unknown }
@@ -67,6 +67,7 @@ export type Database = {
         }
       }
       retake_threshold: { Args: never; Returns: number }
+      roster_areas: { Args: never; Returns: string[] }
       seasons_resolve: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
