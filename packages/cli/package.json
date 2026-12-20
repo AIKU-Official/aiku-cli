@@ -1,0 +1,27 @@
+{
+  "name": "@aiku/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The aiku command: AIKU's operations from a terminal, generated from the @aiku/core catalog.",
+  "type": "module",
+  "bin": {
+    "aiku": "./dist/aiku.mjs"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aiku/core": "workspace:*",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.6",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.0.1"
+  }
+}

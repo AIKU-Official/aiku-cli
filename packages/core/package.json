@@ -1,0 +1,22 @@
+{
+  "name": "@aiku/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AIKU's operation catalog: every operation an agent or officer may run against the AIKU database, defined once.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.6",
+    "typescript": "^5",
+    "vitest": "^5.0.1"
+  }
+}
