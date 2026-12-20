@@ -30,6 +30,7 @@ export type Database = {
       history_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       is_ob: { Args: { p_grade: string }; Returns: boolean }
       member_brief: { Args: { p_member: string }; Returns: Json }
+      member_info_areas: { Args: never; Returns: string[] }
       members_find: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_roster: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -41,6 +42,7 @@ export type Database = {
       points_summary: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       projects_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       projects_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      public_areas: { Args: never; Returns: string[] }
       recruitment_current: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
