@@ -17,6 +17,9 @@ use crate::{cli, logo};
 use super::app::{App, Focus, Pane, Row};
 use super::theme::Theme;
 
+/// What the header calls the tool, after the AIKU wordmark.
+const TOOL_NAME: &str = "Command Line Interface";
+
 /// Below this the screen asks to be made larger.
 pub const MIN_WIDTH: u16 = 40;
 pub const MIN_HEIGHT: u16 = 12;
@@ -118,7 +121,7 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect, logo_rows: u16) {
     if logo_rows == 0 {
         let mut spans = vec![Span::raw(" ")];
         spans.extend(gradient_text(theme, "AIKU", Modifier::BOLD));
-        spans.push(Span::styled("  명령 도구", theme.bold()));
+        spans.push(Span::styled(format!("  {TOOL_NAME}"), theme.bold()));
         spans.push(Span::styled(
             format!("  {place} · v{version}"),
             theme.muted(),
@@ -138,7 +141,7 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect, logo_rows: u16) {
     frame.render_widget(Paragraph::new(logo_lines(theme, logo_rows)), logo_area);
 
     let mut title = gradient_text(theme, "AIKU", Modifier::BOLD);
-    title.push(Span::styled("  명령 도구", theme.bold()));
+    title.push(Span::styled(format!("  {TOOL_NAME}"), theme.bold()));
     let lines = vec![
         Line::from(title),
         Line::styled(format!("{place} · v{version}"), theme.muted()),

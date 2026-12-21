@@ -49,7 +49,7 @@ pub fn build(catalog: Option<&Catalog>) -> Command {
     let mut root = base("aiku")
         .version(env!("CARGO_PKG_VERSION"))
         .about(format!(
-            "AIKU 명령 도구 {}: aiku.kr에 로그인한 회원이 AIKU DB의 연산을 실행합니다.\n아무것도 붙이지 않고 `aiku`만 치면 명령 화면이 열립니다.",
+            "AIKU Command Line Interface {}: aiku.kr에 로그인한 회원이 AIKU DB의 연산을 실행합니다.\n아무것도 붙이지 않고 `aiku`만 치면 명령 화면이 열립니다.",
             env!("CARGO_PKG_VERSION")
         ))
         .override_usage("aiku [옵션] [명령]")

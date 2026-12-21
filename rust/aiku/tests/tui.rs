@@ -63,7 +63,7 @@ fn home_screen_snapshot() {
     }
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
-    assert!(text.contains("AIKU  명령 도구"));
+    assert!(text.contains("AIKU  Command Line Interface"));
     assert!(text.contains("명령 13개 · 실행할 수 있는 명령 11개"));
     assert!(text.contains("권한 없음"));
     assert!(text.contains("홍길동 7기  회장단"));
@@ -159,7 +159,10 @@ fn small_terminals_degrade() {
     // Narrow: one pane, a one-line header.
     let text = screen(&mut app, 60, 20);
     assert!(
-        text.lines().next().unwrap().contains("AIKU  명령 도구"),
+        text.lines()
+            .next()
+            .unwrap()
+            .contains("AIKU  Command Line Interface"),
         "{text}"
     );
     assert!(!text.contains("╭ 설명"), "{text}");
