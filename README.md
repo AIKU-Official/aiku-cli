@@ -10,9 +10,24 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## 연산
 
-지금 카탈로그에는 읽기 연산 12개가 있습니다: `seasons.resolve`, `members.find`, `members.get`, `members.roster`,
-`sessions.list`, `attendance.get`, `points.summary`, `points.at_risk`, `projects.list`, `projects.get`,
-`recruitment.current`, `history.list`. 연산마다 DB에 같은 이름의 함수(`ops.members_find` 등)가 있고,
+지금 카탈로그에는 연산 53개가 영역별로 있습니다(`packages/core/src/ops/`).
+
+| 영역 | 연산 |
+| --- | --- |
+| 명단 | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add` |
+| 일정과 출석 | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear` |
+| 발표 | `talks.list` `talks.add` `talks.update` `talks.remove` |
+| 상벌점 | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` |
+| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove`, `tags.list` `tags.rename` `tags.merge` `tags.remove` |
+| 사이트 | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
+| 기록 | `history.list` `history.undo` |
+
+쓰기 연산은 SQL처럼 집합에 한 번에 작동합니다. 회원은 `members`(이름이나 id 목록, 같은 이름이 여럿이면 `"이찬(7)"`) 또는
+`generation`·`grade`·`all`로, 세션은 `numbers`(`3-4`, `1,3,5`)로 고릅니다. 명단에 없는 사람은 `guests`에 넣습니다.
+모든 쓰기는 `dry_run`을 받아 바뀔 내용을 먼저 돌려주고, 실제로 저장하면 되돌릴 수 있는 한 묶음(`batch`)이 되어
+`history.undo`로 통째로 되돌립니다.
+
+연산마다 DB에 같은 이름의 함수(`ops.members_find` 등)가 있고,
 그 함수가 실행하는 사람(actor, 회원 id)의 권한을 다시 확인합니다. 권한은 네 단계입니다(높은 순).
 
 - 루트: 모든 것. 직책과 상관없이 유지됩니다.
@@ -71,6 +86,9 @@ aiku members find --query 홍
 aiku members get --member 홍길동 --generation 8 --json
 aiku points at-risk --season 26-2 --kind 세미나
 aiku points at-risk --help
+aiku points add --generation 7 --points -1 --title "세미나 무단 불참"
+aiku attendance set --season 26-2 --kind 세미나 --numbers 3-4 --members 홍길동,김철수 --status 인정결석 --reason 수업
+aiku history undo --batch <id>
 ```
 
 - `aiku`만 치면 명령 화면이 열립니다. 위에는 로그인한 회원(이름, 기수, 등급, 직책, 권한)이 나옵니다.
