@@ -12,15 +12,15 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 지금 카탈로그에는 연산 53개가 영역별로 있습니다(`packages/core/src/ops/`).
 
-| 영역 | 연산 |
-| --- | --- |
-| 명단 | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add` |
-| 일정과 출석 | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear` |
-| 발표 | `talks.list` `talks.add` `talks.update` `talks.remove` |
-| 상벌점 | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` |
-| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove`, `tags.list` `tags.rename` `tags.merge` `tags.remove` |
-| 사이트 | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
-| 기록 | `history.list` `history.undo` |
+| 영역            | 연산                                                                                                                                                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                           |
+| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                 |
+| 발표            | `talks.list` `talks.add` `talks.update` `talks.remove`                                                                                                                                                                                          |
+| 상벌점          | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove`                                                                                                                                                                   |
+| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                         |
+| 사이트          | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
+| 기록            | `history.list` `history.undo`                                                                                                                                                                                                                   |
 
 쓰기 연산은 SQL처럼 집합에 한 번에 작동합니다. 회원은 `members`(이름이나 id 목록, 같은 이름이 여럿이면 `"이찬(7)"`) 또는
 `generation`·`grade`·`all`로, 세션은 `numbers`(`3-4`, `1,3,5`)로 고릅니다. 명단에 없는 사람은 `guests`에 넣습니다.
