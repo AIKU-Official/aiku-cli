@@ -113,7 +113,12 @@ const aikuthonFields = {
     "분야 태그 목록. 주면 지금 태그를 이 목록으로 바꿉니다. 빈 목록 []이면 모두 뗍니다.",
   ).optional(),
   tracks: list("트랙 이름 목록. 주면 지금 트랙을 이 목록으로 바꿉니다.").optional(),
-  co_hosts: list("함께 연 학회·기관 목록. 주면 지금 공동 주최를 이 목록으로 바꿉니다.").optional(),
+  co_hosts: list(
+    "AIKU와 함께 주최한 학회 목록(주최). 주면 지금 목록을 이 목록으로 바꿉니다.",
+  ).optional(),
+  supervisors: list(
+    "주관한 기관 목록(예: 고려대학교 AI중심대학사업단). 주면 지금 목록을 이 목록으로 바꿉니다.",
+  ).optional(),
   sponsors: list(
     "후원(장소, 상금, 상품) 기관 목록. 주면 지금 후원을 이 목록으로 바꿉니다.",
   ).optional(),
@@ -268,15 +273,34 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.awards_set",
     summary:
-      "AIKUTHON의 상 하나(1·2·3등)와 그 팀원을 정합니다. members와 guests가 지금 팀원을 대신하고, 상이 없으면 만듭니다. 명단에 없는 사람(다른 학회 참가자 등)은 guests에 넣으면 이름으로만 남고 unlinked로 알려 줍니다.",
+      "AIKUTHON의 수상 팀 하나와 그 팀원을 정합니다. members와 guests가 지금 팀원을 대신하고, 그 순위에 팀이 없으면 만듭니다. 한 순위에 여러 팀이 상을 받았으면(최우수상 3팀 등) add로 팀을 더 넣고, 바꿀 때는 team으로 어느 팀인지 고릅니다. 상 이름(대상, 최우수상)은 prize에 줍니다. 명단에 없는 사람(다른 학교·학회 참가자 등)은 guests에 넣으면 이름으로만 남고 unlinked로 알려 줍니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({
       aikuthon: aikuthonRef,
       rank: z
         .union([z.number().int().min(1).max(3), z.string().min(1)])
-        .describe('순위: 1, 2, 3 ("1등"도 됩니다).'),
-      team_name: z.string().optional().describe("팀 이름. 빼면 지금 이름을 둡니다."),
+        .describe(
+          '순위: 1, 2, 3 ("1등"도 됩니다). 메달 색을 정하고, 상 이름이 없으면 "1등"처럼 보입니다.',
+        ),
+      prize: z
+        .string()
+        .optional()
+        .describe(
+          '이 순위의 상 이름(예: 대상, 최우수상). 같은 순위의 팀 모두에 붙습니다. ""이면 "1등"처럼 순위로 부릅니다.',
+        ),
+      team: z
+        .string()
+        .optional()
+        .describe("바꾸거나 지울 팀의 지금 이름. 그 순위에 팀이 여럿일 때 줍니다."),
+      team_name: z
+        .string()
+        .optional()
+        .describe("팀 이름. 새 팀이면 그 이름, 있는 팀이면 새 이름. 빼면 지금 이름을 둡니다."),
+      add: z
+        .boolean()
+        .optional()
+        .describe("true면 그 순위에 팀을 하나 더 넣습니다(공동 수상). team_name이 필요합니다."),
       members: people(
         '팀원 중 회원: 이름이나 id. 같은 이름의 회원이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. 명단에 없는 이름은 거절되니 guests에 넣으세요. 상을 없앨 때는 빼고 remove를 씁니다.',
       ).optional(),
@@ -285,7 +309,11 @@ export const siteWriteOps = [
       dry_run: dryRun,
     }),
     rpc: rpc("aikuthons_awards_set"),
-    examples: ["13회 1등은 김용주, 이찬, 박서연 팀 '유자'", "13회 3등 상 지워줘"],
+    examples: [
+      "13회 1등은 김용주, 이찬, 박서연 팀 '유자'",
+      "HAIKUTHON 최우수상(2등)에 19팀을 하나 더 넣어줘",
+      "13회 3등 상 지워줘",
+    ],
   }),
   defineOp({
     name: "aikuthons.organizers_set",

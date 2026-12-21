@@ -9,4 +9,4 @@ export {
 export { catalog } from "./catalog";
 export { describeCatalog, describeOp, type JsonSchema, type OpDescription } from "./describe";
 export { dryRunResult, OpError, toOpError, type OpErrorCode } from "./errors";
-export const CORE_VERSION: string = "0.4.0";
+export const CORE_VERSION: string = "0.4.1";
