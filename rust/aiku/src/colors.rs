@@ -20,6 +20,25 @@ pub const LINE: Rgb = Rgb(0x55, 0x55, 0x55);
 pub const AMBER: Rgb = Rgb(0xf2, 0xc3, 0x35);
 pub const RED: Rgb = Rgb(0xe5, 0x48, 0x4d);
 pub const WHITE: Rgb = Rgb(0xff, 0xff, 0xff);
+/// The site's tag hues as its dark theme draws them (`globals.css`, `-800` under `.dark`):
+/// grades 주니어 sprout, 시니어 sky, OB sand; titles 회장 amber, 부회장 silver.
+pub const SPROUT: Rgb = Rgb(0xb7, 0xdc, 0x62);
+pub const SKY: Rgb = Rgb(0x8c, 0xcb, 0xf3);
+pub const SAND: Rgb = Rgb(0xd7, 0xc5, 0x9e);
+pub const AMBER_TAG: Rgb = Rgb(0xf2, 0xc9, 0x4c);
+pub const SILVER: Rgb = Rgb(0xc3, 0xcb, 0xd7);
+
+/// The hue of a grade key or a title, as on the site; None for others.
+pub fn tag_color(tag: &str) -> Option<Rgb> {
+    match tag {
+        "junior" => Some(SPROUT),
+        "senior" => Some(SKY),
+        "ob" => Some(SAND),
+        "회장" => Some(AMBER_TAG),
+        "부회장" => Some(SILVER),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Depth {

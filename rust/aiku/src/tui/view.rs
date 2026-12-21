@@ -1,5 +1,6 @@
-//! Drawing the TUI: header with the logo, the command menu, the pane (details, form or
-//! result), the confirmation of a write and the status bar.
+//! Drawing the TUI: header with the logo and who is signed in, the command menu, the
+//! pane (details, form or result), the command line with its completions, the
+//! confirmation of a write and the status bar.
 
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -15,6 +16,7 @@ use crate::schema::Kind;
 use crate::{cli, logo};
 
 use super::app::{App, Focus, Pane, Row};
+use super::prompt::SuggestionKind;
 use super::theme::Theme;
 
 /// What the header calls the tool, after the AIKU wordmark.
@@ -51,10 +53,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         0
     };
     let header_height = if logo_rows > 0 { logo_rows + 2 } else { 1 };
-    let [header, rule, body, status] = Layout::vertical([
+    let prompt_height = if app.signed_in() { 3 } else { 0 };
+    let [header, rule, body, line, status] = Layout::vertical([
         Constraint::Length(header_height),
         Constraint::Length(1),
         Constraint::Min(4),
+        Constraint::Length(prompt_height),
         Constraint::Length(1),
     ])
     .areas(area);
@@ -63,12 +67,16 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     draw_rule(frame, &app.theme, rule);
     if app.signed_in() {
         draw_body(frame, app, body);
+        draw_prompt(frame, app, line);
     } else {
         draw_sign_in(frame, app, body);
     }
-    draw_status(frame, app, status);
+    // With the logo the header names who is signed in; otherwise the status bar does.
+    draw_status(frame, app, status, logo_rows == 0);
     if app.confirm.is_some() {
         draw_confirm(frame, app, body);
+    } else if app.signed_in() {
+        draw_completions(frame, app, body, line);
     }
 }
 
@@ -142,11 +150,15 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect, logo_rows: u16) {
 
     let mut title = gradient_text(theme, "AIKU", Modifier::BOLD);
     title.push(Span::styled(format!("  {TOOL_NAME}"), theme.bold()));
-    let lines = vec![
+    let mut lines = vec![
         Line::from(title),
         Line::styled(format!("{place} · v{version}"), theme.muted()),
         Line::styled(counts, theme.muted()),
     ];
+    if let Some(catalog) = &app.catalog {
+        lines.push(Line::raw(""));
+        lines.push(identity_line(theme, &catalog.actor));
+    }
     let top = (area.height.saturating_sub(lines.len() as u16)) / 2;
     let text_area = Rect::new(
         text_area.x,
@@ -155,6 +167,45 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect, logo_rows: u16) {
         (lines.len() as u16).min(text_area.height),
     );
     frame.render_widget(Paragraph::new(lines), text_area);
+}
+
+/// Who is signed in: the name, then generation, grade, titles and access level, each in
+/// the hue the site gives it (grades and 회장·부회장), quiet but easy to find.
+fn identity_line(theme: &Theme, actor: &crate::catalog::Actor) -> Line<'static> {
+    let mut spans = vec![
+        Span::styled("● ", theme.accent()),
+        Span::styled(actor.name.clone(), theme.bold()),
+    ];
+    let mut tags: Vec<(String, Style)> = Vec::new();
+    if let Some(generation) = &actor.generation {
+        tags.push((generation.clone(), Style::new()));
+    }
+    if let Some(label) = &actor.grade_label {
+        let hue = actor.grade.as_deref().and_then(colors::tag_color);
+        tags.push((label.clone(), tag_style(theme, hue)));
+    }
+    for title in &actor.positions {
+        tags.push((title.clone(), tag_style(theme, colors::tag_color(title))));
+    }
+    for (text, style) in tags {
+        spans.push(Span::styled("  ·  ", theme.muted()));
+        spans.push(Span::styled(text, style));
+    }
+    spans.push(Span::raw("   "));
+    spans.push(Span::styled(
+        format!(" {} 권한 ", level_label(&actor.level)),
+        theme.pill(colors::GREEN_LIGHT),
+    ));
+    Line::from(spans)
+}
+
+fn tag_style(theme: &Theme, hue: Option<colors::Rgb>) -> Style {
+    match hue {
+        Some(rgb) => Style::new()
+            .fg(theme.color(rgb))
+            .add_modifier(Modifier::BOLD),
+        None => theme.bold(),
+    }
 }
 
 fn draw_rule(frame: &mut Frame, theme: &Theme, area: Rect) {
@@ -210,7 +261,7 @@ fn draw_body(frame: &mut Frame, app: &mut App, area: Rect) {
         .areas(area);
         draw_menu(frame, app, menu);
         draw_pane(frame, app, pane);
-    } else if app.focus == Focus::Pane {
+    } else if app.focus == Focus::Pane || (app.focus == Focus::Prompt && app.pane != Pane::Detail) {
         draw_pane(frame, app, area);
     } else {
         draw_menu(frame, app, area);
@@ -414,8 +465,13 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
     lines.push(Line::raw(""));
     if op.allowed {
         lines.push(Line::from(vec![
-            Span::styled("Enter", theme.bold()),
-            Span::styled(" 를 누르면 인자를 넣는 양식이 열립니다.", theme.muted()),
+            Span::styled("입력창", theme.bold()),
+            Span::styled("에 바로 칠 수 있습니다: ", theme.muted()),
+            Span::styled(example_line(op), theme.accent()),
+        ]));
+        lines.push(Line::from(vec![
+            Span::styled("목록에서 Enter", theme.bold()),
+            Span::styled("를 누르면 인자를 넣는 양식이 열립니다.", theme.muted()),
         ]));
     } else {
         lines.push(Line::styled(
@@ -424,6 +480,22 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
         ));
     }
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// The line to type for an operation: its words and its required flags.
+fn example_line(op: &Operation) -> String {
+    let mut line = op.words();
+    for field in crate::schema::fields(&op.input)
+        .iter()
+        .filter(|f| f.required)
+    {
+        line.push_str(&format!(
+            " --{} <{}>",
+            cli::flag_of(field),
+            field.type_label()
+        ));
+    }
+    line
 }
 
 fn draw_group(frame: &mut Frame, app: &App, area: Rect, key: &str) {
@@ -741,10 +813,11 @@ fn draw_confirm(frame: &mut Frame, app: &App, body: Rect) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
     let theme = &app.theme;
     let mut left: Vec<Span> = vec![Span::raw(" ")];
     match &app.catalog {
+        Some(_) if !with_identity => {}
         Some(catalog) => {
             let actor = &catalog.actor;
             left.push(Span::styled("● ", theme.accent()));
@@ -783,6 +856,12 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
         &[("y", "실행"), ("n", "취소")]
     } else {
         match (app.focus, app.pane) {
+            (Focus::Prompt, _) => &[
+                ("Tab", "완성"),
+                ("↑↓", "이전 명령"),
+                ("Enter", "실행"),
+                ("Esc", "목록"),
+            ],
             (Focus::Search, _) => &[("Enter", "목록으로"), ("Esc", "지우기")],
             (Focus::Pane, Pane::Form) => &[
                 ("↑↓", "칸"),
@@ -795,6 +874,7 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
                 ("↑↓", "이동"),
                 ("Enter", "열기"),
                 ("/", "찾기"),
+                ("Esc", "입력창"),
                 ("q", "끝내기"),
             ],
         }
@@ -816,4 +896,151 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     spans.push(Span::raw(" ".repeat(gap)));
     spans.extend(right);
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+/// The command line: a rounded box with `›`, the text with the real cursor, and the
+/// rest of the highlighted completion in grey after it.
+fn draw_prompt(frame: &mut Frame, app: &App, area: Rect) {
+    let theme = &app.theme;
+    let focused = app.focus == Focus::Prompt;
+    let area = Rect::new(
+        area.x + 1,
+        area.y,
+        area.width.saturating_sub(2),
+        area.height,
+    );
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(theme.border(focused))
+        .padding(Padding::horizontal(1));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let marker = Span::styled("› ", theme.accent().add_modifier(Modifier::BOLD));
+    let room = usize::from(inner.width).saturating_sub(2);
+    let prompt = &app.prompt;
+    if prompt.text.is_empty() {
+        let hint = if focused {
+            "명령을 입력하세요 · 예: seasons resolve · help"
+        } else {
+            "Esc 또는 Tab을 누르면 여기에 명령을 칠 수 있습니다"
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                marker,
+                Span::styled(fit(hint, room), theme.muted()),
+            ])),
+            inner,
+        );
+        if focused && app.confirm.is_none() {
+            frame.set_cursor_position((inner.x + 2, inner.y));
+        }
+        return;
+    }
+    // Long lines scroll so the cursor stays in view.
+    let before = prompt.before_cursor();
+    let after = &prompt.text[before.len()..];
+    let mut shown_before: String = before.to_string();
+    while shown_before.width() + 1 > room && !shown_before.is_empty() {
+        shown_before.remove(0);
+    }
+    let ghost = app
+        .completion()
+        .filter(|_| after.is_empty())
+        .and_then(|c| {
+            let item = c.items.get(prompt.highlight)?;
+            item.text.strip_prefix(&c.word).map(str::to_string)
+        })
+        .unwrap_or_default();
+    let used = shown_before.width();
+    let spans = vec![
+        marker,
+        Span::raw(shown_before),
+        Span::raw(fit(after, room.saturating_sub(used))),
+        Span::styled(
+            fit(&ghost, room.saturating_sub(used + after.width())),
+            theme.muted(),
+        ),
+    ];
+    frame.render_widget(Paragraph::new(Line::from(spans)), inner);
+    if focused && app.confirm.is_none() {
+        frame.set_cursor_position((inner.x + 2 + used as u16, inner.y));
+    }
+}
+
+/// The completions above the command line, as in a code agent's prompt: up to eight,
+/// scrolled around the highlighted one, each with a short note.
+fn draw_completions(frame: &mut Frame, app: &App, body: Rect, line: Rect) {
+    let Some(completion) = app.completion() else {
+        return;
+    };
+    let theme = &app.theme;
+    const VISIBLE: usize = 8;
+    let total = completion.items.len();
+    if total == 0 && completion.hint.is_none() {
+        return;
+    }
+    let rows = if total == 0 { 1 } else { total.min(VISIBLE) };
+    // The same left edge and width as the command line's box, sitting on top of it.
+    let width = line.width.saturating_sub(2);
+    let height = (rows as u16 + 2).min(body.height);
+    let rect = Rect::new(line.x + 1, line.y.saturating_sub(height), width, height);
+    frame.render_widget(Clear, rect);
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(theme.border(false))
+        .padding(Padding::horizontal(1));
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    let room = usize::from(inner.width);
+    if total == 0 {
+        let hint = completion.hint.unwrap_or_default();
+        frame.render_widget(
+            Paragraph::new(Line::styled(fit(&hint, room), theme.muted())),
+            inner,
+        );
+        return;
+    }
+    let highlight = app.prompt.highlight.min(total - 1);
+    let first = highlight.saturating_sub(VISIBLE - 1);
+    let word_width = completion
+        .items
+        .iter()
+        .map(|s| s.text.width())
+        .max()
+        .unwrap_or(0)
+        .min(room / 2);
+    let lines: Vec<Line> = completion
+        .items
+        .iter()
+        .enumerate()
+        .skip(first)
+        .take(VISIBLE)
+        .map(|(i, item)| {
+            let selected = i == highlight;
+            let word_style = if item.dim {
+                theme.muted().add_modifier(Modifier::DIM)
+            } else if item.kind == SuggestionKind::Flag || item.kind == SuggestionKind::Value {
+                theme.accent()
+            } else {
+                theme.bold()
+            };
+            let mut note = item.note.clone();
+            if item.dim {
+                note = format!("권한 없음 · {note}");
+            }
+            let text = render::pad_right(&fit(&item.text, word_width), word_width);
+            let rest = room.saturating_sub(word_width + 2);
+            let line = Line::from(vec![
+                Span::styled(text, word_style),
+                Span::raw("  "),
+                Span::styled(render::pad_right(&fit(&note, rest), rest), theme.muted()),
+            ]);
+            if selected {
+                line.style(theme.selected(false))
+            } else {
+                line
+            }
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines), inner);
 }

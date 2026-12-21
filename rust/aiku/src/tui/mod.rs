@@ -1,6 +1,7 @@
 //! `aiku` with no arguments: the command screen (ratatui over crossterm).
 
 pub mod app;
+pub mod prompt;
 pub mod theme;
 pub mod view;
 
@@ -55,6 +56,10 @@ pub fn launch() -> Result<i32, Failure> {
                     json: false,
                 })?;
                 notice = Some(("로그인했습니다.".to_string(), false));
+            }
+            Exit::Logout => {
+                auth::logout()?;
+                notice = Some(("로그아웃했습니다.".to_string(), false));
             }
         }
     }

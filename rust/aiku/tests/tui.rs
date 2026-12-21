@@ -65,8 +65,86 @@ fn home_screen_snapshot() {
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
     assert!(text.contains("명령 13개 · 실행할 수 있는 명령 11개"));
-    assert!(text.contains("권한 없음"));
-    assert!(text.contains("홍길동 7기  회장단"));
+    assert!(
+        text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
+        "{text}"
+    );
+    // The command line is there and has the focus.
+    assert!(text.contains("› 명령을 입력하세요"), "{text}");
+}
+
+fn settle(app: &mut App) {
+    for _ in 0..100 {
+        app.on_tick();
+        if app.running.is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn typed(app: &mut App, text: &str) {
+    for ch in text.chars() {
+        key(app, KeyCode::Char(ch));
+    }
+}
+
+#[test]
+fn the_command_line_completes_and_runs() {
+    let executor: Executor = Arc::new(|name: &str, args: &Value| {
+        assert_eq!(name, "members.find");
+        assert_eq!(args, &json!({ "query": "홍 길" }));
+        Ok(json!([{ "name": "홍길동", "generation": "7기" }]))
+    });
+    let mut app = app(Some(executor));
+    typed(&mut app, "mem");
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("members  명령 3개"), "{text}");
+    // Tab takes the completion; the next word is offered.
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prompt.text, "members ");
+    typed(&mut app, "fi");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.prompt.text, "members find ");
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("--query"), "{text}");
+    typed(&mut app, "--query \"홍 길\"");
+    key(&mut app, KeyCode::Enter);
+    settle(&mut app);
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("결과 · members find"), "{text}");
+    assert!(text.contains("홍길동  7기"), "{text}");
+    // The command line keeps the focus, and ↑ brings the line back.
+    assert_eq!(app.focus, aiku::tui::app::Focus::Prompt);
+    key(&mut app, KeyCode::Up);
+    assert_eq!(app.prompt.text, "members find --query \"홍 길\"");
+}
+
+#[test]
+fn the_command_line_reads_like_the_shell() {
+    let mut app = app(None);
+    // A leading aiku is fine; a missing required flag opens the form, marked.
+    app.type_line("aiku members find");
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("╭ 실행"), "{text}");
+    assert!(text.contains("꼭 넣어야 하는 값입니다"), "{text}");
+    // A write asks first, as in the shell.
+    let mut app = self::app(None);
+    app.type_line("attendance set --session 00000000-0000-4000-8000-00000000aaaa --member 홍길동 --status 지각");
+    assert!(app.confirm.is_some());
+    // An area alone asks for one more word and keeps the line.
+    let mut app = self::app(None);
+    app.type_line("members");
+    assert_eq!(app.prompt.text, "members ");
+    // Unknown words say so and keep the line to fix.
+    app.prompt.clear();
+    app.type_line("membrs find");
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("모르는 명령입니다"), "{text}");
+    assert_eq!(app.prompt.text, "membrs find");
+    // The line's own words.
+    app.type_line("quit");
+    assert_eq!(app.exit, Some(aiku::tui::Exit::Quit));
 }
 
 #[test]

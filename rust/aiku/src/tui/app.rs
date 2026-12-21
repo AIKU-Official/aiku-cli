@@ -1,10 +1,12 @@
-//! The TUI's state and keys: the command menu (areas, then actions) with a filter, the
-//! form for an operation's arguments, the confirmation of a write and the result.
+//! The TUI's state and keys: the command line at the bottom (where the screen starts),
+//! the command menu (areas, then actions) with a filter, the form for an operation's
+//! arguments, the confirmation of a write and the result.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 
+use clap::error::ErrorKind;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
 use serde_json::Value;
@@ -14,13 +16,20 @@ use crate::cli::{self, Node};
 use crate::error::Failure;
 use crate::schema::{self, Field, Kind};
 
+use super::prompt::{self, Completion, Prompt};
 use super::theme::Theme;
+
+/// What `help` on the command line says.
+const LINE_HELP: &str =
+    "명령을 치고 Enter · Tab 자동 완성 · ↑↓ 이전 명령 · Esc 목록으로 · Ctrl+C 끝내기";
 
 /// Runs one operation; the TUI calls it on a worker thread.
 pub type Executor = Arc<dyn Fn(&str, &Value) -> Result<Value, Failure> + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
+    /// The command line at the bottom.
+    Prompt,
     Menu,
     Search,
     Pane,
@@ -37,6 +46,7 @@ pub enum Pane {
 pub enum Exit {
     Quit,
     Login,
+    Logout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +169,8 @@ pub struct Running {
     pub op: usize,
     pub args: Value,
     receiver: Receiver<Result<Value, Failure>>,
+    /// Started from the command line, which keeps the focus while the result shows.
+    from_prompt: bool,
 }
 
 pub struct App {
@@ -178,6 +190,8 @@ pub struct App {
     pub result: Option<ResultState>,
     /// A write waiting for its yes: the operation and the arguments.
     pub confirm: Option<(usize, Value)>,
+    confirm_from_prompt: bool,
+    pub prompt: Prompt,
     pub running: Option<Running>,
     /// A short message in the status bar, and whether it is an error.
     pub status: Option<(String, bool)>,
@@ -203,12 +217,17 @@ impl App {
             forms: HashMap::new(),
             result: None,
             confirm: None,
+            confirm_from_prompt: false,
+            prompt: Prompt::default(),
             running: None,
             status: None,
             tick: 0,
             exit: None,
         };
         app.rebuild();
+        if app.signed_in() {
+            app.focus = Focus::Prompt;
+        }
         // Start on the first operation rather than its area.
         let first = app.rows.iter().position(|r| matches!(r, Row::Op { .. }));
         app.menu
@@ -351,7 +370,12 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.exit = Some(Exit::Quit);
+            // A line being typed is cleared first, as in a shell.
+            if self.focus == Focus::Prompt && !self.prompt.text.is_empty() {
+                self.prompt.clear();
+            } else {
+                self.exit = Some(Exit::Quit);
+            }
             return;
         }
         if !self.signed_in() {
@@ -370,6 +394,7 @@ impl App {
             return;
         }
         match self.focus {
+            Focus::Prompt => self.on_prompt_key(key),
             Focus::Search => self.on_search_key(key),
             Focus::Menu => self.on_menu_key(key),
             Focus::Pane => match self.pane {
@@ -403,11 +428,13 @@ impl App {
                 None => {}
             },
             KeyCode::Tab if self.pane != Pane::Detail => self.focus = Focus::Pane,
+            KeyCode::Tab => self.focus = Focus::Prompt,
             KeyCode::Esc if !self.search.is_empty() => {
                 self.search.clear();
                 self.rebuild();
             }
-            KeyCode::Char('q') | KeyCode::Esc => self.exit = Some(Exit::Quit),
+            KeyCode::Esc => self.focus = Focus::Prompt,
+            KeyCode::Char('q') => self.exit = Some(Exit::Quit),
             _ => {}
         }
     }
@@ -570,8 +597,9 @@ impl App {
         let write = self.op(index).is_some_and(Operation::is_write);
         if write {
             self.confirm = Some((index, args));
+            self.confirm_from_prompt = false;
         } else {
-            self.start(index, args);
+            self.start(index, args, false);
         }
     }
 
@@ -579,7 +607,7 @@ impl App {
         match key.code {
             KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
                 if let Some((index, args)) = self.confirm.take() {
-                    self.start(index, args);
+                    self.start(index, args, self.confirm_from_prompt);
                 }
             }
             KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
@@ -590,7 +618,7 @@ impl App {
         }
     }
 
-    fn start(&mut self, index: usize, args: Value) {
+    fn start(&mut self, index: usize, args: Value, from_prompt: bool) {
         let (Some(executor), Some(op)) = (self.executor.clone(), self.op(index)) else {
             self.status = Some(("실행할 수 없습니다: 로그인이 필요합니다.".into(), true));
             return;
@@ -605,6 +633,7 @@ impl App {
             op: index,
             args,
             receiver,
+            from_prompt,
         });
         self.status = None;
     }
@@ -625,6 +654,9 @@ impl App {
         };
         let running = self.running.take().expect("checked above");
         self.finish(running.op, running.args, outcome);
+        if running.from_prompt {
+            self.focus = Focus::Prompt;
+        }
     }
 
     /// Shows an outcome in the result view.
@@ -665,6 +697,250 @@ impl App {
             KeyCode::Char('q') => self.focus = Focus::Menu,
             _ => {}
         }
+    }
+
+    /// The completions for the command line, when it is focused and has text.
+    pub fn completion(&self) -> Option<Completion> {
+        let catalog = self.catalog.as_ref()?;
+        if self.focus != Focus::Prompt || self.prompt.hidden || self.prompt.text.is_empty() {
+            return None;
+        }
+        Some(prompt::complete(
+            catalog,
+            &self.tree,
+            self.prompt.before_cursor(),
+        ))
+    }
+
+    fn on_prompt_key(&mut self, key: KeyEvent) {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let completion = self.completion();
+        let items = completion.as_ref().map_or(0, |c| c.items.len());
+        let prompt = &mut self.prompt;
+        match key.code {
+            KeyCode::Char('d') if ctrl && prompt.text.is_empty() => self.exit = Some(Exit::Quit),
+            KeyCode::Char('u') if ctrl => prompt.clear(),
+            KeyCode::Char('w') if ctrl => prompt.delete_word(),
+            KeyCode::Char('a') if ctrl => prompt.home(),
+            KeyCode::Char('e') if ctrl => prompt.end(),
+            KeyCode::Char(c) if !ctrl => prompt.insert(c),
+            KeyCode::Backspace => prompt.backspace(),
+            KeyCode::Delete => prompt.delete(),
+            KeyCode::Left => prompt.left(),
+            KeyCode::Right => prompt.right(),
+            KeyCode::Home => prompt.home(),
+            KeyCode::End => prompt.end(),
+            KeyCode::Tab if items > 0 => {
+                let at = prompt.highlight.min(items - 1);
+                prompt.accept(completion.as_ref().expect("items"), at);
+            }
+            KeyCode::Tab | KeyCode::BackTab => self.focus = Focus::Menu,
+            KeyCode::Up if items > 0 => {
+                prompt.highlight = (prompt.highlight + items - 1) % items;
+                prompt.picking = true;
+            }
+            KeyCode::Down if items > 0 => {
+                prompt.highlight = (prompt.highlight + 1) % items;
+                prompt.picking = true;
+            }
+            KeyCode::Up => prompt.older(),
+            KeyCode::Down => prompt.newer(),
+            KeyCode::PageUp | KeyCode::PageDown => {
+                if let Some(result) = self.result.as_mut().filter(|_| self.pane == Pane::Result) {
+                    result.scroll = if key.code == KeyCode::PageUp {
+                        result.scroll.saturating_sub(10)
+                    } else {
+                        result.scroll.saturating_add(10)
+                    };
+                }
+            }
+            KeyCode::Enter => match completion {
+                Some(c) if c.takes_enter(prompt.picking) => {
+                    let at = prompt.highlight.min(c.items.len() - 1);
+                    prompt.accept(&c, at);
+                }
+                _ => {
+                    let line = prompt.take();
+                    self.run_line(&line);
+                }
+            },
+            KeyCode::Esc if items > 0 || completion.is_some_and(|c| c.hint.is_some()) => {
+                prompt.hidden = true;
+            }
+            KeyCode::Esc if !prompt.text.is_empty() => prompt.clear(),
+            KeyCode::Esc => self.focus = Focus::Menu,
+            _ => {}
+        }
+    }
+
+    /// Runs a line from the command line: the line's own words, or an operation read
+    /// with the same parser as `aiku …` in a shell.
+    fn run_line(&mut self, line: &str) {
+        let mut words = match prompt::split(line) {
+            Ok(words) => words,
+            Err(message) => {
+                self.prompt.set(line);
+                self.status = Some((message, true));
+                return;
+            }
+        };
+        if words.first().map(String::as_str) == Some("aiku") {
+            words.remove(0);
+        }
+        let Some(first) = words.first().cloned() else {
+            return;
+        };
+        self.status = None;
+        match first.as_str() {
+            "help" | "?" => {
+                self.status = Some((LINE_HELP.into(), false));
+                return;
+            }
+            "quit" | "exit" | "q" => {
+                self.exit = Some(Exit::Quit);
+                return;
+            }
+            "login" => {
+                self.exit = Some(Exit::Login);
+                return;
+            }
+            "logout" => {
+                self.exit = Some(Exit::Logout);
+                return;
+            }
+            "clear" => {
+                self.result = None;
+                self.pane = Pane::Detail;
+                return;
+            }
+            "whoami" => {
+                if let Some(catalog) = &self.catalog {
+                    let actor = &catalog.actor;
+                    let mut parts = vec![actor.name.clone()];
+                    parts.extend(actor.generation.clone());
+                    parts.extend(actor.grade_label.clone());
+                    parts.extend(actor.positions.iter().cloned());
+                    parts.push(format!(
+                        "{} 권한",
+                        crate::catalog::level_label(&actor.level)
+                    ));
+                    self.status = Some((parts.join(" · "), false));
+                }
+                return;
+            }
+            "completions" => {
+                self.status = Some((
+                    "셸 자동 완성은 터미널에서 aiku completions <셸>로 만듭니다.".into(),
+                    false,
+                ));
+                return;
+            }
+            _ => {}
+        }
+        let Some(catalog) = &self.catalog else {
+            return;
+        };
+        let argv = std::iter::once("aiku".to_string()).chain(words.iter().cloned());
+        let command_words: Vec<String> = words
+            .iter()
+            .take_while(|w| !w.starts_with('-'))
+            .cloned()
+            .collect();
+        match cli::build(Some(catalog)).try_get_matches_from(argv) {
+            Ok(matches) => {
+                let (path, leaf) = cli::command_path(&matches);
+                let Some(index) = catalog.operations.iter().position(|op| op.command == path)
+                else {
+                    return;
+                };
+                let op = catalog.operations[index].clone();
+                let yes = matches.get_flag("yes");
+                let args = cli::args_from(leaf, &op);
+                self.reveal(&path);
+                if !op.allowed {
+                    self.status = Some((
+                        "권한 없음: 지금 권한 단계로는 이 명령을 실행할 수 없습니다.".into(),
+                        true,
+                    ));
+                    return;
+                }
+                match args {
+                    Err(failure) => {
+                        self.prompt.set(line);
+                        self.status = Some((failure.detail, true));
+                    }
+                    Ok(args) if op.is_write() && !yes => {
+                        self.confirm = Some((index, args));
+                        self.confirm_from_prompt = true;
+                    }
+                    Ok(args) => self.start(index, args, true),
+                }
+            }
+            Err(err) => match err.kind() {
+                ErrorKind::DisplayHelp => {
+                    self.reveal(&command_words);
+                    self.status = Some(("설명을 보여 줍니다.".into(), false));
+                }
+                ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+                | ErrorKind::MissingSubcommand => {
+                    self.reveal(&command_words);
+                    self.prompt.set(&format!("{} ", command_words.join(" ")));
+                    self.status = Some((
+                        "명령을 하나 더 붙여 주세요. Tab으로 고를 수 있습니다.".into(),
+                        false,
+                    ));
+                }
+                ErrorKind::MissingRequiredArgument if self.reveal(&command_words) => {
+                    // The form opens with what the line gave, the missing field marked.
+                    self.open_form();
+                    if let Some(form) = self.selected_op().and_then(|i| self.forms.get_mut(&i)) {
+                        for (name, value) in prompt::given_values(&form.fields, &words) {
+                            if let Some(i) = form.fields.iter().position(|f| f.name == name) {
+                                form.values[i] = value;
+                            }
+                        }
+                        form.collect();
+                    }
+                    self.status = Some(("빠진 값을 넣고 Enter로 실행하세요.".into(), true));
+                }
+                _ => {
+                    self.prompt.set(line);
+                    self.status = Some((cli::usage_failure(&err).detail, true));
+                }
+            },
+        }
+    }
+
+    /// Selects the operation or area these words name in the menu, opening its areas
+    /// and clearing the filter. Whether it was found.
+    fn reveal(&mut self, words: &[String]) -> bool {
+        if words.is_empty() {
+            return false;
+        }
+        for depth in 1..words.len() {
+            self.closed.remove(&words[..depth].join(" "));
+        }
+        self.search.clear();
+        self.rebuild();
+        let key = words.join(" ");
+        let found = self.rows.iter().position(|row| match row {
+            Row::Op { index, .. } => self.op(*index).is_some_and(|op| op.command == words),
+            Row::Group { key: k, .. } => *k == key,
+        });
+        if let Some(row) = found {
+            self.select(row);
+            self.pane = Pane::Detail;
+        }
+        found.is_some()
+    }
+
+    /// Types a line into the command line and presses Enter, for tests.
+    pub fn type_line(&mut self, line: &str) {
+        self.focus = Focus::Prompt;
+        self.prompt.set(line);
+        self.prompt.hidden = true;
+        let text = self.prompt.take();
+        self.run_line(&text);
     }
 
     /// The spinner frame for progress shown on the pressed button.

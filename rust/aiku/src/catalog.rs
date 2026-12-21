@@ -19,6 +19,14 @@ pub struct Actor {
     #[serde(default)]
     pub generation: Option<String>,
     pub level: String,
+    /// `junior`, `senior` or `ob`, with its label (주니어, 시니어, OB).
+    #[serde(default)]
+    pub grade: Option<String>,
+    #[serde(rename = "gradeLabel", default)]
+    pub grade_label: Option<String>,
+    /// Titles in the newest generation, highest first: 회장, 부회장, 기술학술부장.
+    #[serde(default)]
+    pub positions: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -247,7 +247,7 @@ fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
     )
 }
 
-fn flag_of(field: &Field) -> String {
+pub fn flag_of(field: &Field) -> String {
     let flag = field.flag();
     if RESERVED_FLAGS.contains(&flag.as_str()) {
         format!("{flag}-value")
@@ -462,7 +462,7 @@ struct Globals {
     yes: bool,
 }
 
-fn command_path(matches: &ArgMatches) -> (Vec<String>, &ArgMatches) {
+pub fn command_path(matches: &ArgMatches) -> (Vec<String>, &ArgMatches) {
     let mut words = Vec::new();
     let mut current = matches;
     while let Some((name, sub)) = current.subcommand() {
@@ -580,15 +580,20 @@ fn whoami(mut session: Session, globals: &Globals) -> Result<i32, Failure> {
                 "id": actor.id,
                 "name": actor.name,
                 "generation": actor.generation,
+                "grade": actor.grade,
+                "positions": actor.positions,
                 "level": actor.level,
                 "base_url": session.api().base(),
             })
         );
         return Ok(0);
     }
+    let titles = (!actor.positions.is_empty()).then(|| actor.positions.join(", "));
     let value = serde_json::json!({
         "이름": actor.name,
         "기수": actor.generation,
+        "등급": actor.grade_label,
+        "직책": titles,
         "권한": catalog::level_label(&actor.level),
         "회원 id": actor.id,
         "서버": session.api().base(),
