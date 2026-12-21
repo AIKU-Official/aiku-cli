@@ -30,11 +30,10 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ### 설치
 
-macOS와 Linux는 Homebrew로 설치합니다. 새 버전은 `brew upgrade aiku`로 받습니다.
+macOS와 Linux는 Homebrew로 설치합니다. 처음에는 tap까지 함께 적은 이름으로 설치해야 Homebrew가 이 공식을 믿고 받습니다. 그 뒤로는 `brew upgrade aiku`처럼 `aiku`만 써도 됩니다.
 
 ```sh
-brew tap aiku-official/aiku   # 처음 한 번만
-brew install aiku
+brew install aiku-official/aiku/aiku
 ```
 
 Windows이거나 Homebrew를 쓰지 않으면 [Releases](https://github.com/AIKU-Official/aiku-cli/releases)에서 내 컴퓨터에 맞는 파일을 받아 압축을 풀고, `aiku`(Windows는 `aiku.exe`)를 `PATH`에 있는 폴더에 넣습니다. 파일마다 `.sha256`이 함께 있습니다.
