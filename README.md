@@ -30,7 +30,13 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ### 설치
 
-[Releases](https://github.com/AIKU-Official/aiku-cli/releases)에서 내 컴퓨터에 맞는 파일을 받아 압축을 풀고, `aiku`(Windows는 `aiku.exe`)를 `PATH`에 있는 폴더에 넣습니다. 파일마다 `.sha256`이 함께 있습니다.
+macOS와 Linux는 Homebrew로 설치합니다. 새 버전은 `brew upgrade aiku`로 받습니다.
+
+```sh
+brew install aiku-official/tap/aiku
+```
+
+Windows이거나 Homebrew를 쓰지 않으면 [Releases](https://github.com/AIKU-Official/aiku-cli/releases)에서 내 컴퓨터에 맞는 파일을 받아 압축을 풀고, `aiku`(Windows는 `aiku.exe`)를 `PATH`에 있는 폴더에 넣습니다. 파일마다 `.sha256`이 함께 있습니다.
 
 | 컴퓨터               | 파일                                     |
 | -------------------- | ---------------------------------------- |
@@ -99,7 +105,7 @@ AIKU_URL=http://127.0.0.1:4010 cargo run -- login --no-browser
 ```
 
 명령 화면의 첫 화면은 `aiku/tests/snapshots/home.txt`에 글자로 남겨 두고 테스트가 비교합니다. 화면을 바꿨다면 `UPDATE_SNAPSHOTS=1 cargo test --test tui`로 다시 만듭니다.
-`v*` 태그를 푸시하면 `.github/workflows/release.yml`이 여섯 가지 실행 파일을 만들어 Release에 올립니다.
+`v*` 태그를 푸시하면 `.github/workflows/release.yml`이 여섯 가지 실행 파일을 만들어 Release에 올립니다. 그다음 [homebrew-tap](https://github.com/AIKU-Official/homebrew-tap)의 `Formula/aiku.rb`에서 `version`과 sha256 네 개를 그 Release의 `.sha256` 값으로 바꿉니다.
 
 `packages/core/src/ops.types.ts`는 DB에서 만든 파일입니다. aiku-page에서 `pnpm db:types:ops`로 다시 만듭니다.
 카탈로그의 `rpc`가 이 파일에 없는 함수를 가리키면 타입 검사가 실패합니다.
