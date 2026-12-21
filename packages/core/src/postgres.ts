@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import postgres from "postgres";
 import type { Op } from "./define-op";
-import { OpError, toOpError } from "./errors";
+import { dryRunResult, OpError, toOpError } from "./errors";
 
 /** Runs one operation for one actor and returns the database's answer. */
 export type Runner = ((op: Op, args: Record<string, unknown>) => Promise<unknown>) & {
@@ -99,6 +99,9 @@ export function connectAgent({
         ]);
         return rows[0]?.result ?? null;
       } catch (error) {
+        // A dry run raises its plan so that nothing is kept: that is the answer.
+        const preview = dryRunResult(error);
+        if (preview !== undefined) return preview;
         throw toOpError(error);
       }
     },

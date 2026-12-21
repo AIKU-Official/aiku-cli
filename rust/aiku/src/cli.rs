@@ -276,11 +276,19 @@ fn field_arg(field: &Field, has_required: bool) -> Arg {
             .value_parser(PossibleValuesParser::new(["true", "false"]));
     } else if !field.choices.is_empty() {
         arg = arg.value_parser(PossibleValuesParser::new(field.choices.clone()));
+    } else if field.is_array() {
+        let checker = field.clone();
+        arg = arg.value_parser(move |raw: &str| checker.parse_list(raw).map(|_| raw.to_string()));
     } else {
         let checker = field.clone();
         arg = arg.value_parser(move |raw: &str| checker.parse(raw).map(|_| raw.to_string()));
     }
+    if matches!(field.kind, Kind::Integer | Kind::Number) {
+        // `--points -1` is a value, not a flag.
+        arg = arg.allow_negative_numbers(true);
+    }
     if field.is_array() {
+        // Repeated (`--members 이찬 --members 김용주`) or split on commas ("이찬, 김용주").
         arg = arg.action(ArgAction::Append);
     }
     if field.required {
@@ -310,15 +318,15 @@ pub fn args_from(matches: &ArgMatches, op: &Operation) -> Result<Value, Failure>
             Some(values) => values.collect(),
             None => continue,
         };
-        let parse = |raw: &str| {
-            field
-                .parse(raw)
-                .map_err(|e| Failure::new(code::USAGE, format!("--{}: {e}", flag_of(&field))))
-        };
+        let usage = |e: String| Failure::new(code::USAGE, format!("--{}: {e}", flag_of(&field)));
         let value = if field.is_array() {
-            Value::Array(values.iter().map(|v| parse(v)).collect::<Result<_, _>>()?)
+            let mut items = Vec::new();
+            for raw in values {
+                items.extend(field.parse_list(raw).map_err(usage)?);
+            }
+            Value::Array(items)
         } else {
-            parse(values[0])?
+            field.parse(values[0]).map_err(usage)?
         };
         map.insert(field.name.clone(), value);
     }
@@ -651,23 +659,172 @@ pub fn preview_lines(op: &Operation, args: &Value) -> Vec<render::Line> {
     lines
 }
 
+/// Whether the operation takes `dry_run`: the database can then say what it would do.
+pub fn has_dry_run(op: &Operation) -> bool {
+    op.input
+        .get("properties")
+        .and_then(|p| p.get(DRY_RUN))
+        .is_some()
+}
+
+const DRY_RUN: &str = "dry_run";
+
+/// Keys of a dry run's answer shown on their own lines, not in the generic part
+/// (`count` too when the members are listed, which it counts).
+const PLAN_KEYS: [&str; 5] = ["dry_run", "batch", "members", "rows_changed", "tables"];
+
+/// The lines that show a write's plan, as the database answered its dry run: what it
+/// would do, to whom, and how many rows it would change.
+pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
+    let indent = |mut line: render::Line| {
+        line.insert(
+            0,
+            Seg {
+                text: "  ".into(),
+                tone: Tone::Plain,
+            },
+        );
+        line
+    };
+    let mut lines = vec![
+        vec![
+            Seg {
+                text: format!("{} ", catalog::risk_label(&op.risk)),
+                tone: Tone::Title,
+            },
+            Seg {
+                text: format!("aiku {}", op.words()),
+                tone: Tone::Header,
+            },
+        ],
+        vec![Seg {
+            text: "미리보기 (아직 저장하지 않았습니다)".into(),
+            tone: Tone::Muted,
+        }],
+    ];
+    let Some(map) = plan.as_object() else {
+        lines.extend(render::render(plan, 100).into_iter().map(indent));
+        return lines;
+    };
+    let members = map.get("members").and_then(Value::as_array);
+    let rest: Map<String, Value> = map
+        .iter()
+        .filter(|(key, _)| !PLAN_KEYS.contains(&key.as_str()))
+        .filter(|(key, _)| !(members.is_some() && key.as_str() == "count"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    if !rest.is_empty() {
+        lines.extend(
+            render::render(&Value::Object(rest), 100)
+                .into_iter()
+                .map(indent),
+        );
+    }
+    if let Some(members) = members {
+        let names: Vec<String> = members.iter().map(member_label).collect();
+        lines.push(vec![
+            Seg {
+                text: "  대상 ".into(),
+                tone: Tone::Key,
+            },
+            Seg {
+                text: format!("{}명", names.len()),
+                tone: Tone::Header,
+            },
+        ]);
+        for chunk in names.chunks(6) {
+            lines.push(vec![Seg {
+                text: format!("    {}", chunk.join(", ")),
+                tone: Tone::Plain,
+            }]);
+        }
+    }
+    if let Some(rows) = map.get("rows_changed").and_then(Value::as_i64) {
+        let tables: Vec<&str> = map
+            .get("tables")
+            .and_then(Value::as_array)
+            .map(|t| t.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let mut line = vec![
+            Seg {
+                text: "  바뀔 행 ".into(),
+                tone: Tone::Key,
+            },
+            Seg {
+                text: format!("{rows}개"),
+                tone: Tone::Header,
+            },
+        ];
+        if !tables.is_empty() {
+            line.push(Seg {
+                text: format!(" ({})", tables.join(", ")),
+                tone: Tone::Muted,
+            });
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// A member as `이름(8기)`, or the value as text when it is no member object.
+fn member_label(member: &Value) -> String {
+    match (
+        member.get("name").and_then(Value::as_str),
+        member.get("generation").and_then(Value::as_str),
+    ) {
+        (Some(name), Some(generation)) => format!("{name}({generation})"),
+        (Some(name), None) => name.to_string(),
+        _ => match member {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        },
+    }
+}
+
+/// The line after a write that was kept: how to take it back.
+pub fn undo_hint(result: &Value) -> Option<String> {
+    if result.get(DRY_RUN) != Some(&Value::Bool(false)) {
+        return None;
+    }
+    let batch = result.get("batch").and_then(Value::as_str)?;
+    Some(format!("되돌리려면: aiku history undo --batch {batch}"))
+}
+
+fn refuse_without_yes() -> Result<(), Failure> {
+    if !term::stdin_is_tty() {
+        return Err(Failure::new(
+            code::CONFIRM_REQUIRED,
+            "쓰기 연산은 확인이 필요합니다. 확인 없이 실행하려면 --yes를 붙이세요.",
+        ));
+    }
+    if !term::confirm("실행할까요?") {
+        return Err(Failure::new(code::CANCELLED, "실행하지 않았습니다."));
+    }
+    Ok(())
+}
+
+/// Runs an operation. A write asks first, unless `--yes`: when it takes `dry_run`, the
+/// database's own plan is shown (a dry run), otherwise the arguments it will send. An
+/// explicit `--dry-run` runs once and prints the plan.
 fn run_operation(
     session: &mut Session,
     op: &Operation,
     args: Value,
     globals: &Globals,
 ) -> Result<i32, Failure> {
-    if op.is_write() && !globals.yes {
-        term::eprint_lines(&preview_lines(op, &args));
-        if !term::stdin_is_tty() {
-            return Err(Failure::new(
-                code::CONFIRM_REQUIRED,
-                "쓰기 연산은 확인이 필요합니다. 확인 없이 실행하려면 --yes를 붙이세요.",
-            ));
+    let explicit_dry_run = args.get(DRY_RUN) == Some(&Value::Bool(true));
+    if op.is_write() && !globals.yes && !explicit_dry_run {
+        if has_dry_run(op) {
+            let mut preview = args.clone();
+            if let Some(map) = preview.as_object_mut() {
+                map.insert(DRY_RUN.into(), Value::Bool(true));
+            }
+            let plan = session.call(&op.name, &preview)?;
+            term::eprint_lines(&plan_lines(op, &plan));
+        } else {
+            term::eprint_lines(&preview_lines(op, &args));
         }
-        if !term::confirm("실행할까요?") {
-            return Err(Failure::new(code::CANCELLED, "실행하지 않았습니다."));
-        }
+        refuse_without_yes()?;
     }
     let result = session.call(&op.name, &args)?;
     if globals.json {
@@ -679,6 +836,12 @@ fn run_operation(
         );
     } else {
         term::print_lines(&render::render(&result, term::width()));
+        if let Some(hint) = undo_hint(&result) {
+            term::print_lines(&[vec![Seg {
+                text: hint,
+                tone: Tone::Muted,
+            }]]);
+        }
     }
     Ok(0)
 }
@@ -718,6 +881,19 @@ mod tests {
                         "tags": { "type": "array", "items": { "type": "string" } },
                         "excused": { "type": "boolean" }
                     }, "required": ["status"] }
+                },
+                {
+                    "name": "attendance.mark", "command": ["attendance", "mark"], "summary": "여럿을 한 번에 적습니다.",
+                    "risk": "low", "allowed": true,
+                    "input": { "type": "object", "properties": {
+                        "members": { "anyOf": [
+                            { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                            { "type": "string" }
+                        ] },
+                        "points": { "type": "number", "multipleOf": 0.5 },
+                        "title": { "type": "string" },
+                        "dry_run": { "type": "boolean" }
+                    }, "required": ["title"] }
                 },
                 {
                     "name": "points.rules.list", "command": ["points", "rules", "list"], "summary": "규칙.",
@@ -831,5 +1007,80 @@ mod tests {
         assert!(help.contains("members"));
         assert!(!help.contains("points"), "{help}");
         assert!(help.contains("권한이 없는 명령 1개"));
+    }
+
+    #[test]
+    fn a_list_flag_repeats_and_splits_and_numbers_may_be_negative() {
+        let catalog = catalog();
+        let m = parse(&[
+            "aiku",
+            "attendance",
+            "mark",
+            "--members",
+            "이찬, 김용주",
+            "--members",
+            "박민수",
+            "--points",
+            "-1",
+            "--title",
+            "지각",
+            "--dry-run",
+        ])
+        .unwrap();
+        let (words, leaf) = command_path(&m);
+        assert_eq!(words, ["attendance", "mark"]);
+        let op = &catalog.operations[2];
+        assert!(has_dry_run(op));
+        assert!(!has_dry_run(&catalog.operations[1]));
+        assert_eq!(
+            args_from(leaf, op).unwrap(),
+            json!({ "members": ["이찬", "김용주", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
+        );
+    }
+
+    #[test]
+    fn a_plan_shows_its_members_and_rows() {
+        let catalog = catalog();
+        let plan = json!({
+            "dry_run": true, "rule": "운영진 벌점", "points_each": -1.0, "count": 2,
+            "members": [
+                { "id": "m-1", "name": "이찬", "generation": "7기" },
+                { "id": "m-2", "name": "김용주", "generation": "8기" }
+            ],
+            "rows_changed": 3, "tables": ["point_event_members", "point_events"]
+        });
+        let text: Vec<String> = plan_lines(&catalog.operations[2], &plan)
+            .iter()
+            .map(render::plain)
+            .collect();
+        let text = text.join("\n");
+        assert!(text.contains("aiku attendance mark"), "{text}");
+        assert!(text.contains("미리보기"), "{text}");
+        assert!(text.contains("rule         운영진 벌점"), "{text}");
+        assert!(text.contains("대상 2명"), "{text}");
+        assert!(text.contains("이찬(7기), 김용주(8기)"), "{text}");
+        assert!(
+            text.contains("바뀔 행 3개 (point_event_members, point_events)"),
+            "{text}"
+        );
+        assert!(!text.contains("count"), "the members say how many: {text}");
+        assert!(!text.contains("dry_run"), "{text}");
+
+        // Anything else is rendered as it is.
+        let other: Vec<String> = plan_lines(&catalog.operations[2], &json!(["a"]))
+            .iter()
+            .map(render::plain)
+            .collect();
+        assert!(other.join("\n").contains("• a"), "{other:?}");
+    }
+
+    #[test]
+    fn a_kept_write_says_how_to_undo_it() {
+        assert_eq!(
+            undo_hint(&json!({ "dry_run": false, "batch": "b-1" })).as_deref(),
+            Some("되돌리려면: aiku history undo --batch b-1")
+        );
+        assert_eq!(undo_hint(&json!({ "dry_run": true })), None);
+        assert_eq!(undo_hint(&json!({ "updated": 1 })), None);
     }
 }

@@ -3,12 +3,22 @@ import { z } from "zod";
 import { catalog } from "./index";
 
 describe("catalog", () => {
-  it("only reads, for now", () => {
+  it("marks every write with a write capability, a risk and a dry run", () => {
     expect(catalog.length).toBeGreaterThan(0);
     for (const op of catalog) {
-      expect(op.risk, op.name).toBe("read");
-      expect(op.capability, op.name).toMatch(/:read$/);
+      if (op.risk === "read") {
+        expect(op.capability, op.name).toMatch(/:read$/);
+        continue;
+      }
+      expect(op.capability, op.name).toMatch(/:write$/);
+      expect(["low", "high"], op.name).toContain(op.risk);
+      expect(Object.keys(op.input.shape), op.name).toContain("dry_run");
     }
+  });
+
+  it("has the writes of points and history", () => {
+    const writes = catalog.filter((op) => op.risk !== "read").map((op) => op.name);
+    expect(writes).toEqual(expect.arrayContaining(["points.add", "points.remove", "history.undo"]));
   });
 
   it("names each database function after its tool", () => {
@@ -33,5 +43,40 @@ describe("catalog", () => {
       season: "26-2",
       kind: "세미나",
     });
+  });
+
+  it("takes a set of members by names or by filters, as the database does", () => {
+    const add = catalog.find((op) => op.name === "points.add")!;
+    expect(Object.keys(add.input.shape).sort()).toEqual(
+      [
+        "members",
+        "generation",
+        "grade",
+        "include_ob",
+        "all",
+        "points",
+        "rule",
+        "quantity",
+        "title",
+        "date",
+        "dry_run",
+      ].sort(),
+    );
+    expect(add.input.parse({ members: "이찬, 김용주", points: -1, title: "지각" })).toEqual({
+      members: "이찬, 김용주",
+      points: -1,
+      title: "지각",
+    });
+    expect(add.input.parse({ members: ["이찬(7)"], points: 0.5, title: "t" })).toMatchObject({
+      members: ["이찬(7)"],
+    });
+    expect(add.input.safeParse({ generation: 9, points: 0.3, title: "t" }).success).toBe(false);
+    expect(add.input.safeParse({ generation: 9, points: 1 }).success).toBe(false);
+    const remove = catalog.find((op) => op.name === "points.remove")!;
+    expect(Object.keys(remove.input.shape).sort()).toEqual(
+      ["event", "members", "generation", "grade", "include_ob", "all", "dry_run"].sort(),
+    );
+    const undo = catalog.find((op) => op.name === "history.undo")!;
+    expect(Object.keys(undo.input.shape).sort()).toEqual(["batch", "dry_run"]);
   });
 });

@@ -129,13 +129,8 @@ impl FormState {
                 }
                 continue;
             }
-            let parsed = if field.is_array() && !raw.starts_with('[') {
-                raw.split(',')
-                    .map(|piece| field.parse(piece.trim()))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map(Value::Array)
-            } else if field.is_array() {
-                serde_json::from_str(raw).map_err(|e| format!("JSON으로 읽지 못했습니다: {e}"))
+            let parsed = if field.is_array() {
+                field.parse_list(raw).map(Value::Array)
             } else {
                 field.parse(raw)
             };

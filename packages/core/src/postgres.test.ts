@@ -97,4 +97,30 @@ describe.skipIf(!local.url || !local.actor)("against the local stack", () => {
       await stranger.close();
     }
   });
+
+  it("answers a dry run with its plan and keeps nothing", async () => {
+    const officer = createPostgresRunner({ url: local.url!, actor: local.actor! });
+    try {
+      const me = (await officer(op("members.get"), { member: local.actor! })) as {
+        generation_number: number;
+      };
+      const args = { generation: me.generation_number, points: 0.5, title: "dry run test" };
+      const plan = (await officer(op("points.add"), { ...args, dry_run: true })) as {
+        dry_run: boolean;
+        count: number;
+        rows_changed: number;
+        tables: string[];
+      };
+      expect(plan).toMatchObject({ dry_run: true, rows_changed: plan.count + 1 });
+      expect(plan.tables.sort()).toEqual(["point_event_members", "point_events"]);
+      const history = (await officer(op("history.list"), { limit: 5 })) as {
+        batches: { summary: string | null }[];
+      };
+      expect(history.batches.map((batch) => batch.summary)).not.toContain(
+        expect.stringContaining("dry run test"),
+      );
+    } finally {
+      await officer.close();
+    }
+  });
 });

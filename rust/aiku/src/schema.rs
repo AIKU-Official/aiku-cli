@@ -45,7 +45,10 @@ pub fn fields(input: &Value) -> Vec<Field> {
         .collect()
 }
 
-/// The schema itself, or the first branch of `anyOf` / `oneOf` that is not `null`.
+/// The schema itself, or the one branch of `anyOf` / `oneOf` that is not `null`. A list
+/// typed as an array or as one item (`list()` in @aiku/core: `["a", "b"]` or `"a, b"`)
+/// is its array branch, so it becomes a flag that repeats and splits on commas; any
+/// other mix with a text branch is that text branch.
 fn unwrap_nullable(schema: &Value) -> &Value {
     for key in ["anyOf", "oneOf"] {
         if let Some(branches) = schema.get(key).and_then(Value::as_array) {
@@ -56,9 +59,30 @@ fn unwrap_nullable(schema: &Value) -> &Value {
             if real.len() == 1 {
                 return real[0];
             }
+            if let Some(list) = list_branch(&real) {
+                return list;
+            }
+            // Any other mix with a text branch ("3-4" or [3, 4] for numbers, "1등" or 1
+            // for a rank) is typed as text on the command line: the database reads it.
+            if let Some(text) = real.iter().find(|b| type_name(b) == Some("string")) {
+                return text;
+            }
         }
     }
     schema
+}
+
+/// The array branch, when every other branch is one item of that array.
+fn list_branch<'a>(branches: &[&'a Value]) -> Option<&'a Value> {
+    let (arrays, items): (Vec<&Value>, Vec<&Value>) = branches
+        .iter()
+        .copied()
+        .partition(|b| b.get("type").and_then(Value::as_str) == Some("array"));
+    let [array] = arrays.as_slice() else {
+        return None;
+    };
+    let item_type = array.get("items").and_then(type_name)?;
+    (!items.is_empty() && items.iter().all(|b| type_name(b) == Some(item_type))).then_some(*array)
 }
 
 fn type_name(schema: &Value) -> Option<&str> {
@@ -174,6 +198,24 @@ impl Field {
         label_of(&self.kind, self.format.as_deref())
     }
 
+    /// Reads what was typed for an array: a JSON array, or items split by commas
+    /// ("이찬, 김용주"), each read as the array's item. Empty pieces are dropped.
+    pub fn parse_list(&self, raw: &str) -> Result<Vec<Value>, String> {
+        let raw = raw.trim();
+        if raw.starts_with('[') {
+            return match serde_json::from_str(raw) {
+                Ok(Value::Array(items)) => Ok(items),
+                Ok(_) => Err("JSON 배열을 넣어 주세요".to_string()),
+                Err(err) => Err(format!("JSON으로 읽지 못했습니다: {err}")),
+            };
+        }
+        raw.split(',')
+            .map(str::trim)
+            .filter(|piece| !piece.is_empty())
+            .map(|piece| self.parse(piece))
+            .collect()
+    }
+
     /// Reads one value as typed. Arrays read one item per call.
     pub fn parse(&self, raw: &str) -> Result<Value, String> {
         let kind = match &self.kind {
@@ -276,7 +318,15 @@ mod tests {
                 "status": { "type": "string", "enum": ["출석", "지각", "결석"] },
                 "session": { "type": "string", "format": "uuid" },
                 "tags": { "type": "array", "items": { "type": "string" } },
-                "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "members": {
+                    "anyOf": [
+                        { "minItems": 1, "type": "array", "items": { "type": "string", "minLength": 1 } },
+                        { "type": "string", "minLength": 1 }
+                    ],
+                    "description": "회원 목록."
+                },
+                "mixed": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "integer" }] }
             },
             "required": ["member"],
             "additionalProperties": false
@@ -297,7 +347,9 @@ mod tests {
                 "status",
                 "session",
                 "tags",
-                "note"
+                "note",
+                "members",
+                "mixed"
             ]
         );
         assert!(fields[0].required);
@@ -323,5 +375,44 @@ mod tests {
             .unwrap_err()
             .contains("출석, 지각, 결석"));
         assert_eq!(fields[6].parse("a"), Ok(json!("a")));
+    }
+
+    #[test]
+    fn a_list_typed_as_an_array_or_one_string_is_an_array_flag() {
+        let fields = fields(&schema());
+        let members = &fields[8];
+        assert_eq!(members.kind, Kind::Array(Box::new(Kind::String)));
+        assert_eq!(members.description.as_deref(), Some("회원 목록."));
+        assert_eq!(members.type_label(), "글 여러 개");
+        assert_eq!(
+            members.parse_list("이찬, 김용주,,박민수 "),
+            Ok(vec![json!("이찬"), json!("김용주"), json!("박민수")])
+        );
+        assert_eq!(
+            members.parse_list(r#"["이찬(7)", "김용주"]"#),
+            Ok(vec![json!("이찬(7)"), json!("김용주")])
+        );
+        assert_eq!(
+            fields[9].kind,
+            Kind::Json,
+            "an array or a number is no list"
+        );
+        assert_eq!(fields[1].parse_list("x").unwrap_err(), "정수를 넣어 주세요");
+    }
+
+    #[test]
+    fn a_mix_with_text_is_typed_as_text() {
+        let input = json!({
+            "type": "object",
+            "properties": {
+                "numbers": { "anyOf": [
+                    { "type": "array", "items": { "type": "integer" }, "minItems": 1 },
+                    { "type": "string", "minLength": 1 }
+                ] }
+            }
+        });
+        let fields = fields(&input);
+        assert_eq!(fields[0].kind, Kind::String);
+        assert_eq!(fields[0].parse("3-4").unwrap(), json!("3-4"));
     }
 }

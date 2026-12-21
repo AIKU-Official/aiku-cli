@@ -14,6 +14,43 @@ const CODES = new Set<string>([
   "OPS_INVALID_ARGS",
 ]);
 
+/** The SQLSTATE and message the database raises a dry run's result with. */
+const DRY_RUN = { code: "AK001", message: "OPS_DRY_RUN" } as const;
+
+/**
+ * A dry run's answer, when the error is one: a write run with `dry_run: true`
+ * raises its would-be result as OPS_DRY_RUN (SQLSTATE AK001) with the result as
+ * JSON in DETAIL, so that everything it did rolls back. That is not a failure,
+ * and the result is returned as the operation's answer. Undefined otherwise.
+ */
+export function dryRunResult(error: unknown): unknown {
+  const { message, detail, code } = (error ?? {}) as {
+    message?: unknown;
+    detail?: unknown;
+    code?: unknown;
+  };
+  if (message !== DRY_RUN.message || code !== DRY_RUN.code || typeof detail !== "string") {
+    return undefined;
+  }
+  try {
+    return JSON.parse(detail) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The database's own words for a refusal: its message, then its detail and hint. */
+function databaseText(error: unknown): string {
+  const { message, detail, hint } = (error ?? {}) as {
+    message?: unknown;
+    detail?: unknown;
+    hint?: unknown;
+  };
+  return [message, detail, hint]
+    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(" ");
+}
+
 /** A refusal or failure, with a message in Korean that says what to do next. */
 export class OpError extends Error {
   readonly code: OpErrorCode;
@@ -44,6 +81,20 @@ export function toOpError(error: unknown): OpError {
     return new OpError(message as OpErrorCode, typeof detail === "string" ? detail : message, {
       cause: error,
     });
+  }
+  if (code === "40001") {
+    return new OpError(
+      "OPS_INVALID_ARGS",
+      "그 뒤에 다른 변경이 같은 행을 다시 바꿔서 되돌릴 수 없습니다. 나중 변경부터 먼저 되돌려 주세요.",
+      { cause: error },
+    );
+  }
+  // Integrity (class 23) and data (class 22) errors say what about the arguments
+  // the database refused: a duplicate, a missing reference, a trigger's code such
+  // as SESSION_NUMBER_REQUIRED with its hint. They name tables and values the
+  // caller sent, never connection details, so their text is passed on.
+  if (typeof code === "string" && /^2[23]/.test(code)) {
+    return new OpError("OPS_INVALID_ARGS", databaseText(error), { cause: error });
   }
   if (code === "42501") {
     return new OpError("OPS_FORBIDDEN", "데이터베이스가 이 요청을 거절했습니다.", { cause: error });

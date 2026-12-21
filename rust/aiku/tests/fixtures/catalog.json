@@ -280,6 +280,50 @@
       }
     },
     {
+      "name": "points.add",
+      "toolName": "points_add",
+      "command": ["points", "add"],
+      "summary": "고른 회원들에게 같은 상벌점을 한 번에 줍니다.",
+      "capability": "points:write",
+      "risk": "low",
+      "allowed": true,
+      "examples": ["이찬, 김용주 지각 벌점 1점"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "members": {
+            "anyOf": [
+              { "minItems": 1, "type": "array", "items": { "type": "string", "minLength": 1 } },
+              { "type": "string", "minLength": 1 }
+            ],
+            "description": "회원 목록: 이름이나 id."
+          },
+          "generation": {
+            "description": "이 기수 전원.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "points": {
+            "description": "점수. 0이 아닌 0.5 단위로, 벌점은 음수(예: -1).",
+            "type": "number",
+            "multipleOf": 0.5
+          },
+          "title": {
+            "description": "이유.",
+            "type": "string",
+            "minLength": 1
+          },
+          "dry_run": {
+            "description": "true면 바뀔 내용만 보여 주고 아무것도 저장하지 않습니다.",
+            "type": "boolean"
+          }
+        },
+        "required": ["title"]
+      }
+    },
+    {
       "name": "points.entries.add",
       "toolName": "points_entries_add",
       "command": ["points", "entries", "add"],

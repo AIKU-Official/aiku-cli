@@ -360,6 +360,27 @@ fn run_op(name: &str, args: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
         "attendance.set" => {
             json!({ "updated": 1, "session": args["session"], "member": "홍길동", "status": args["status"] })
         }
+        "points.add" => {
+            let members: Vec<Value> = args["members"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .map(|name| json!({ "id": "00000000-0000-4000-8000-00000000000f", "name": name, "generation": "7기" }))
+                .collect();
+            let mut result = json!({
+                "rule": "운영진 벌점", "title": args["title"], "points_each": args["points"],
+                "count": members.len(), "members": members,
+                "rows_changed": members.len() + 1, "tables": ["point_event_members", "point_events"]
+            });
+            if args["dry_run"] == true {
+                result["dry_run"] = json!(true);
+            } else {
+                result["dry_run"] = json!(false);
+                result["batch"] = json!("00000000-0000-4000-8000-0000000bbbbb");
+            }
+            result
+        }
         "points.entries.add" => {
             json!({ "status": "pending", "detail": "aiku.kr에서 확인을 기다립니다." })
         }

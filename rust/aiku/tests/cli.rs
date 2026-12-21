@@ -364,6 +364,80 @@ fn writes_ask_first_and_run_with_yes() {
 }
 
 #[test]
+fn a_write_with_a_dry_run_shows_the_database_plan_first() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let args = [
+        "points",
+        "add",
+        "--members",
+        "이찬, 김용주",
+        "--members",
+        "박민수",
+        "--points",
+        "-1",
+        "--title",
+        "지각",
+    ];
+
+    // Not a terminal and no --yes: the plan, then a refusal; nothing is kept.
+    let output = env.run(&args);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("미리보기"), "{err}");
+    assert!(err.contains("대상 3명"), "{err}");
+    assert!(err.contains("이찬(7기), 김용주(7기), 박민수(7기)"), "{err}");
+    assert!(
+        err.contains("바뀔 행 4개 (point_event_members, point_events)"),
+        "{err}"
+    );
+    assert!(err.contains("--yes"), "{err}");
+    {
+        let calls = &mock.state().calls;
+        assert_eq!(calls.len(), 1, "only the dry run is sent");
+        assert_eq!(
+            calls[0].1,
+            json!({ "members": ["이찬", "김용주", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
+        );
+    }
+
+    // --yes: run once, for real, and say how to undo it.
+    let mut with_yes = args.to_vec();
+    with_yes.push("--yes");
+    let output = env.run(&with_yes);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .contains("되돌리려면: aiku history undo --batch 00000000-0000-4000-8000-0000000bbbbb"),
+        "{}",
+        stdout(&output)
+    );
+    {
+        let calls = &mock.state().calls;
+        assert_eq!(calls.len(), 2);
+        assert!(calls[1].1.get("dry_run").is_none(), "{:?}", calls[1].1);
+    }
+
+    // --dry-run: run once and print the plan; no question, no hint.
+    let mut dry = args.to_vec();
+    dry.push("--dry-run");
+    let output = env.run(&dry);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("rows_changed"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!stdout(&output).contains("되돌리려면"));
+    {
+        let calls = &mock.state().calls;
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[2].1["dry_run"], json!(true));
+    }
+    mock.stop();
+}
+
+#[test]
 fn logout_revokes_and_deletes_the_file() {
     let mock = Mock::start(Options::default());
     let env = Env::signed_in(&mock);

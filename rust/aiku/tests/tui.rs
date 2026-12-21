@@ -64,7 +64,7 @@ fn home_screen_snapshot() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
-    assert!(text.contains("명령 13개 · 실행할 수 있는 명령 11개"));
+    assert!(text.contains("명령 14개 · 실행할 수 있는 명령 12개"));
     assert!(
         text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
         "{text}"
