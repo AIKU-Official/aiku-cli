@@ -1,0 +1,2 @@
+# Snapshots compare byte for byte, so keep them LF on Windows checkouts too.
+rust/aiku/tests/snapshots/** text eol=lf
