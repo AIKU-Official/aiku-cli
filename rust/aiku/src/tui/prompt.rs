@@ -5,7 +5,7 @@
 
 use crate::catalog::Catalog;
 use crate::cli::{self, Node};
-use crate::schema::{self, Field, Kind};
+use crate::schema::{Field, Kind};
 
 /// Words the line understands besides the operations, with what they do.
 pub const LINE_WORDS: [(&str, &str); 6] = [
@@ -389,7 +389,7 @@ pub fn complete(catalog: &Catalog, tree: &[Node], before: &str) -> Completion {
     let Some(index) = node.op else {
         return out;
     };
-    let fields = schema::fields(&catalog.operations[index].input);
+    let fields = catalog.operations[index].fields();
     let flag_of = |field: &Field| format!("--{}", cli::flag_of(field));
 
     // The value of the flag just before, unless a new flag is being typed.
@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn values_given_on_the_line() {
-        let fields = schema::fields(&catalog().operations[1].input);
+        let fields = catalog().operations[1].fields();
         let words: Vec<String> = ["attendance", "set", "--late", "--status=지각"]
             .iter()
             .map(|s| s.to_string())

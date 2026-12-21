@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::api::CatalogAnswer;
 use crate::error::{code, Failure};
 use crate::paths;
+use crate::schema::{self, Field, Kind};
 use crate::session::Session;
 
 /// A cached catalog younger than this is used without asking the gateway.
@@ -45,6 +46,21 @@ pub struct Operation {
     pub examples: Vec<String>,
     #[serde(default)]
     pub input: Value,
+    /// The arguments that hold files to upload (talk PDFs, project slides and pictures).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uploads: Vec<Upload>,
+}
+
+/// An argument whose value is uploaded: on the command line, paths on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Upload {
+    pub arg: String,
+    /// A list of files; otherwise one file, or `null` to take the current one away.
+    #[serde(default)]
+    pub many: bool,
+    /// `pdf` or `image`.
+    #[serde(default)]
+    pub kind: String,
 }
 
 fn yes() -> bool {
@@ -59,6 +75,30 @@ impl Operation {
     /// `members find`, as typed after `aiku`.
     pub fn words(&self) -> String {
         self.command.join(" ")
+    }
+
+    /// The upload this argument holds, if it holds one.
+    pub fn upload(&self, arg: &str) -> Option<&Upload> {
+        self.uploads.iter().find(|u| u.arg == arg)
+    }
+
+    /// The arguments, with the ones that hold uploads typed as files.
+    pub fn fields(&self) -> Vec<Field> {
+        let mut fields = schema::fields(&self.input);
+        for field in &mut fields {
+            if let Some(upload) = self.upload(&field.name) {
+                field.kind = if upload.many {
+                    Kind::Array(Box::new(Kind::File))
+                } else {
+                    Kind::File
+                };
+                field.choices.clear();
+                field.format = None;
+                field.minimum = None;
+                field.maximum = None;
+            }
+        }
+        fields
     }
 }
 

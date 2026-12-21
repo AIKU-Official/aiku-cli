@@ -79,4 +79,26 @@ describe("catalog", () => {
     const undo = catalog.find((op) => op.name === "history.undo")!;
     expect(Object.keys(undo.input.shape).sort()).toEqual(["batch", "dry_run"]);
   });
+
+  it("takes files as upload items, with a path only once they are up", () => {
+    const add = catalog.find((op) => op.name === "talks.files_add")!;
+    const talk = "00000000-0000-4000-8000-0000000000b1";
+    expect(
+      add.input.parse({ talk, files: [{ name: "slides.pdf", bytes: 10 }], dry_run: true }),
+    ).toEqual({ talk, files: [{ name: "slides.pdf", bytes: 10 }], dry_run: true });
+    expect(add.input.safeParse({ talk, files: [{ name: "slides.pdf", bytes: 0 }] }).success).toBe(
+      false,
+    );
+    expect(add.input.safeParse({ talk, files: [] }).success).toBe(false);
+    const set = catalog.find((op) => op.name === "projects.files_set")!;
+    expect(set.input.parse({ project: talk, presentation: null })).toEqual({
+      project: talk,
+      presentation: null,
+    });
+    for (const op of catalog) {
+      for (const upload of op.uploads ?? []) {
+        expect(Object.keys(op.input.shape), op.name).toContain(upload.arg);
+      }
+    }
+  });
 });

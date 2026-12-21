@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Op, OpCommand, OpRisk } from "./define-op";
+import type { Op, OpCommand, OpRisk, OpUpload } from "./define-op";
 
 /** A JSON Schema (draft 2020-12) object, as z.toJSONSchema writes it. */
 export type JsonSchema = Record<string, unknown>;
@@ -19,6 +19,8 @@ export type OpDescription = {
   examples: readonly string[];
   /** The arguments, from the operation's zod schema. */
   input: JsonSchema;
+  /** The arguments that carry files to upload; absent when it takes none. */
+  uploads?: readonly OpUpload[];
 };
 
 /** An operation as JSON, with the JSON Schema of its arguments. */
@@ -33,6 +35,7 @@ export function describeOp(op: Op): OpDescription {
     examples: op.examples ?? [],
     // "input": what a caller may send, so fields with defaults stay optional.
     input: z.toJSONSchema(op.input, { target: "draft-2020-12", io: "input" }) as JsonSchema,
+    ...(op.uploads?.length ? { uploads: op.uploads.map((upload) => ({ ...upload })) } : {}),
   };
 }
 

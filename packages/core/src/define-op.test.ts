@@ -39,6 +39,19 @@ describe("defineOp", () => {
     expect(() => defineOp({ ...sample, risk: "read" })).toThrow(/:read/);
     expect(() => defineOp({ ...sample, summary: " " })).toThrow(/summary/);
   });
+
+  it("takes uploads only in its own arguments, and only for a write", () => {
+    const upload = { arg: "files", many: true, kind: "pdf" } as const;
+    expect(() => defineOp({ ...sample, uploads: [upload] })).toThrow(/not in its input/);
+    const withFiles = {
+      ...sample,
+      input: z.object({ session: z.string(), files: z.array(z.string()) }),
+    };
+    expect(defineOp({ ...withFiles, uploads: [upload] }).uploads).toEqual([upload]);
+    expect(() =>
+      defineOp({ ...withFiles, risk: "read", capability: "attendance:read", uploads: [upload] }),
+    ).toThrow(/cannot take uploads/);
+  });
 });
 
 describe("defineCatalog", () => {

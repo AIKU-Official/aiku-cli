@@ -12,6 +12,9 @@ pub enum Kind {
     /// Objects, mixed types and anything else: typed as JSON.
     Json,
     Array(Box<Kind>),
+    /// A path on this computer, uploaded with the operation (an argument the catalog
+    /// names in the operation's `uploads`); never read from the schema itself.
+    File,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +30,8 @@ pub struct Field {
     pub maximum: Option<f64>,
     pub format: Option<String>,
     pub default: Option<Value>,
+    /// Whether `null` is allowed (a `null` branch of `anyOf`, or `"type": [.., "null"]`).
+    pub nullable: bool,
 }
 
 /// The fields of an object schema, in the schema's order.
@@ -177,7 +182,23 @@ fn field(name: &str, schema: &Value, required: bool) -> Field {
             .get("default")
             .or_else(|| inner.get("default"))
             .cloned(),
+        nullable: allows_null(schema),
     }
+}
+
+fn allows_null(schema: &Value) -> bool {
+    let is_null = |s: &Value| match s.get("type") {
+        Some(Value::String(name)) => name == "null",
+        Some(Value::Array(names)) => names.iter().any(|n| n == "null"),
+        _ => false,
+    };
+    is_null(schema)
+        || ["anyOf", "oneOf"].iter().any(|key| {
+            schema
+                .get(*key)
+                .and_then(Value::as_array)
+                .is_some_and(|branches| branches.iter().any(is_null))
+        })
 }
 
 impl Field {
@@ -188,6 +209,15 @@ impl Field {
 
     pub fn is_array(&self) -> bool {
         matches!(self.kind, Kind::Array(_))
+    }
+
+    /// One local file, or a list of them, uploaded with the operation.
+    pub fn is_file(&self) -> bool {
+        match &self.kind {
+            Kind::File => true,
+            Kind::Array(item) => **item == Kind::File,
+            _ => false,
+        }
     }
 
     /// A short Korean name for the type, shown in help and in the form.
@@ -254,6 +284,7 @@ fn label_of(kind: &Kind, format: Option<&str>) -> String {
         Kind::Number => "수".into(),
         Kind::Boolean => "예/아니오".into(),
         Kind::Json => "JSON".into(),
+        Kind::File => "파일".into(),
         Kind::Array(item) => format!("{} 여러 개", label_of(item, None)),
     }
 }
@@ -268,7 +299,7 @@ fn trim_number(n: f64) -> String {
 
 fn parse_kind(kind: &Kind, raw: &str) -> Result<Value, String> {
     match kind {
-        Kind::String => Ok(Value::String(raw.to_string())),
+        Kind::String | Kind::File => Ok(Value::String(raw.to_string())),
         Kind::Integer => raw
             .trim()
             .parse::<i64>()
@@ -361,6 +392,7 @@ mod tests {
         assert_eq!(fields[5].type_label(), "id");
         assert_eq!(fields[6].kind, Kind::Array(Box::new(Kind::String)));
         assert_eq!(fields[7].kind, Kind::String);
+        assert!(fields[7].nullable && !fields[0].nullable);
     }
 
     #[test]

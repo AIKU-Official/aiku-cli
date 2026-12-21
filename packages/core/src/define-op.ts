@@ -8,6 +8,21 @@ import { z } from "zod";
  */
 export type OpRisk = "read" | "low" | "high";
 
+/**
+ * An argument that carries files to upload: its values are upload items
+ * ({ name, bytes, path? }). A dry run answers with a signed URL for each file,
+ * the client PUTs the files there, and the same call with each item's `path`
+ * keeps them (see aiku-page's 20261222000070_ops_file_uploads.sql).
+ */
+export type OpUpload = {
+  /** The argument holding the upload items. */
+  arg: string;
+  /** A list of items; else a single item, or null to clear. */
+  many: boolean;
+  /** What files it takes: "pdf" (slides) or "image" (gif, jpeg, jpg, png, webp). */
+  kind: "pdf" | "image";
+};
+
 /** One operation: the only kind of thing an agent can do to the AIKU database. */
 export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
   /**
@@ -26,6 +41,8 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
   rpc: string;
   /** Requests in plain language this operation answers, to help an agent pick it. */
   examples?: readonly string[];
+  /** The arguments that carry files, when it takes any. */
+  uploads?: readonly OpUpload[];
 };
 
 export type Op<Input extends z.ZodObject = z.ZodObject> = Readonly<
@@ -66,6 +83,16 @@ export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Inp
   }
   if (!definition.summary.trim()) {
     throw new Error(`Operation ${definition.name} needs a summary.`);
+  }
+  for (const upload of definition.uploads ?? []) {
+    if (!Object.hasOwn(definition.input.shape, upload.arg)) {
+      throw new Error(
+        `Operation ${definition.name}: upload argument "${upload.arg}" is not in its input.`,
+      );
+    }
+    if (definition.risk === "read") {
+      throw new Error(`Operation ${definition.name} reads, so it cannot take uploads.`);
+    }
   }
   const words = definition.name.split(".");
   return Object.freeze({

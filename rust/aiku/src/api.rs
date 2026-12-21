@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use reqwest::blocking::{Client, Response};
-use reqwest::header::{ACCEPT, AUTHORIZATION, ETAG, IF_NONE_MATCH};
+use reqwest::blocking::{Body, Client, Response};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::Value;
@@ -230,6 +230,24 @@ impl Api {
             &body,
         )))
     }
+}
+
+/// `PUT` of a file to a signed upload URL (the uploads bucket, not the gateway: no token
+/// goes with it). The body streams from disk; a sized body sends its Content-Length.
+/// Answers the HTTP status.
+pub fn put_upload(url: &str, content_type: &str, body: Body) -> Result<u16, reqwest::Error> {
+    // A large file on a slow line takes longer than the gateway's 60 seconds.
+    let http = Client::builder()
+        .user_agent(user_agent())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30 * 60))
+        .build()?;
+    let response = http
+        .put(url)
+        .header(CONTENT_TYPE, content_type)
+        .body(body)
+        .send()?;
+    Ok(response.status().as_u16())
 }
 
 fn read_json(response: Response) -> Result<Value, Failure> {

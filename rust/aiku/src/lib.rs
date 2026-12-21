@@ -17,3 +17,4 @@ pub mod schema;
 pub mod session;
 pub mod term;
 pub mod tui;
+pub mod upload;

@@ -84,7 +84,7 @@ pub struct FormState {
 
 impl FormState {
     fn new(op: usize, operation: &Operation) -> Self {
-        let fields = schema::fields(&operation.input);
+        let fields = operation.fields();
         let n = fields.len();
         FormState {
             op,
@@ -514,6 +514,10 @@ impl App {
             ));
             return;
         }
+        if !op.uploads.is_empty() {
+            self.status = Some((cli::uploads_note(&op), true));
+            return;
+        }
         self.forms
             .entry(index)
             .or_insert_with(|| FormState::new(index, &op));
@@ -857,6 +861,11 @@ impl App {
                         "권한 없음: 지금 권한 단계로는 이 명령을 실행할 수 없습니다.".into(),
                         true,
                     ));
+                    return;
+                }
+                if !op.uploads.is_empty() {
+                    self.prompt.set(line);
+                    self.status = Some((cli::uploads_note(&op), true));
                     return;
                 }
                 match args {

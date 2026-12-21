@@ -13,9 +13,9 @@ use crate::auth::{self, LoggedOut, LoginOptions};
 use crate::catalog::{self, Catalog, Operation, Policy};
 use crate::error::{code, Failure};
 use crate::render::{self, Seg, Tone};
-use crate::schema::{self, Field, Kind};
+use crate::schema::{Field, Kind};
 use crate::session::Session;
-use crate::{paths, term, tui};
+use crate::{paths, term, tui, upload};
 
 pub const BUILTINS: [&str; 4] = ["login", "logout", "whoami", "completions"];
 /// Flags every command has; an argument with one of these names gets `-value` added.
@@ -215,7 +215,7 @@ fn node_command(node: &Node, catalog: &Catalog, parents: &[&str]) -> Command {
 }
 
 fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
-    let fields = schema::fields(&op.input);
+    let fields = op.fields();
     let mut after = Vec::new();
     after.push(format!(
         "\n종류: {}{}",
@@ -261,6 +261,16 @@ fn field_arg(field: &Field, has_required: bool) -> Arg {
     if let Some(default) = &field.default {
         help.push_str(&format!(" 기본: {default}"));
     }
+    if field.is_file() {
+        help.push_str(if field.is_array() {
+            " 이 컴퓨터의 파일 경로. 여러 개는 이어 씁니다(예: a.pdf b.pdf)."
+        } else {
+            " 이 컴퓨터의 파일 경로."
+        });
+        if !field.is_array() && field.nullable {
+            help.push_str(&format!(" {}이면 지금 파일을 뺍니다.", upload::CLEAR));
+        }
+    }
     if field.required {
         help.push_str(" (필수)");
     }
@@ -268,7 +278,12 @@ fn field_arg(field: &Field, has_required: bool) -> Arg {
         .long(flag_of(field))
         .help(help.trim().to_string())
         .value_name(field.type_label());
-    if field.kind == Kind::Boolean {
+    if field.is_file() {
+        // Paths as typed: never split on commas, which file names may hold.
+        if field.is_array() {
+            arg = arg.num_args(1..);
+        }
+    } else if field.kind == Kind::Boolean {
         arg = arg
             .num_args(0..=1)
             .default_missing_value("true")
@@ -313,13 +328,27 @@ pub fn args_from(matches: &ArgMatches, op: &Operation) -> Result<Value, Failure>
             )),
         },
     };
-    for field in schema::fields(&op.input) {
+    for field in op.fields() {
         let values: Vec<&String> = match matches.get_many::<String>(&field.name) {
             Some(values) => values.collect(),
             None => continue,
         };
         let usage = |e: String| Failure::new(code::USAGE, format!("--{}: {e}", flag_of(&field)));
-        let value = if field.is_array() {
+        let value = if field.is_file() {
+            // Paths on this computer; `upload::prepare` reads them before anything is sent.
+            if field.is_array() {
+                Value::Array(
+                    values
+                        .into_iter()
+                        .map(|v| Value::String(v.clone()))
+                        .collect(),
+                )
+            } else if field.nullable && values[0] == upload::CLEAR {
+                Value::Null
+            } else {
+                Value::String(values[0].clone())
+            }
+        } else if field.is_array() {
             let mut items = Vec::new();
             for raw in values {
                 items.extend(field.parse_list(raw).map_err(usage)?);
@@ -671,7 +700,14 @@ const DRY_RUN: &str = "dry_run";
 
 /// Keys of a dry run's answer shown on their own lines, not in the generic part
 /// (`count` too when the members are listed, which it counts).
-const PLAN_KEYS: [&str; 5] = ["dry_run", "batch", "members", "rows_changed", "tables"];
+const PLAN_KEYS: [&str; 6] = [
+    "dry_run",
+    "batch",
+    "members",
+    "rows_changed",
+    "tables",
+    "uploads",
+];
 
 /// The lines that show a write's plan, as the database answered its dry run: what it
 /// would do, to whom, and how many rows it would change.
@@ -737,6 +773,32 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
                 text: format!("    {}", chunk.join(", ")),
                 tone: Tone::Plain,
             }]);
+        }
+    }
+    if let Some(uploads) = map.get("uploads").and_then(Value::as_array) {
+        lines.push(vec![
+            Seg {
+                text: "  올릴 파일 ".into(),
+                tone: Tone::Key,
+            },
+            Seg {
+                text: format!("{}개", uploads.len()),
+                tone: Tone::Header,
+            },
+        ]);
+        for entry in uploads {
+            let name = entry.get("name").and_then(Value::as_str).unwrap_or("?");
+            let mut line = vec![Seg {
+                text: format!("    {name}"),
+                tone: Tone::Plain,
+            }];
+            if let Some(bytes) = entry.get("bytes").and_then(Value::as_u64) {
+                line.push(Seg {
+                    text: format!("  {}", upload::size_label(bytes)),
+                    tone: Tone::Muted,
+                });
+            }
+            lines.push(line);
         }
     }
     if let Some(rows) = map.get("rows_changed").and_then(Value::as_i64) {
@@ -809,17 +871,17 @@ fn refuse_without_yes() -> Result<(), Failure> {
 fn run_operation(
     session: &mut Session,
     op: &Operation,
-    args: Value,
+    mut args: Value,
     globals: &Globals,
 ) -> Result<i32, Failure> {
+    let files = upload::prepare(op, &mut args)?;
     let explicit_dry_run = args.get(DRY_RUN) == Some(&Value::Bool(true));
+    if !files.is_empty() && !explicit_dry_run {
+        return run_with_uploads(session, op, args, &files, globals);
+    }
     if op.is_write() && !globals.yes && !explicit_dry_run {
         if has_dry_run(op) {
-            let mut preview = args.clone();
-            if let Some(map) = preview.as_object_mut() {
-                map.insert(DRY_RUN.into(), Value::Bool(true));
-            }
-            let plan = session.call(&op.name, &preview)?;
+            let plan = session.call(&op.name, &dry(&args))?;
             term::eprint_lines(&plan_lines(op, &plan));
         } else {
             term::eprint_lines(&preview_lines(op, &args));
@@ -827,6 +889,55 @@ fn run_operation(
         refuse_without_yes()?;
     }
     let result = session.call(&op.name, &args)?;
+    print_result(&result, globals);
+    Ok(0)
+}
+
+/// The arguments with `dry_run: true`.
+fn dry(args: &Value) -> Value {
+    let mut preview = args.clone();
+    if let Some(map) = preview.as_object_mut() {
+        map.insert(DRY_RUN.into(), Value::Bool(true));
+    }
+    preview
+}
+
+/// A write with files: the dry run (which says where each file goes), the yes unless
+/// `--yes`, each file to the bucket, then the real run naming the uploaded files.
+fn run_with_uploads(
+    session: &mut Session,
+    op: &Operation,
+    args: Value,
+    files: &[upload::LocalFile],
+    globals: &Globals,
+) -> Result<i32, Failure> {
+    if !has_dry_run(op) {
+        return Err(Failure::new(
+            code::USAGE,
+            "이 명령은 미리보기(dry_run)를 받지 않아 파일을 올릴 수 없습니다.",
+        ));
+    }
+    let preview = dry(&args);
+    let mut plan = session.call(&op.name, &preview)?;
+    if !globals.yes {
+        let answered = std::time::Instant::now();
+        term::eprint_lines(&plan_lines(op, &plan));
+        refuse_without_yes()?;
+        // The URLs last a few minutes; after a long wait at the question, ask again.
+        let life = upload::expires_in(&plan).unwrap_or(600);
+        if answered.elapsed().as_secs() + 30 >= life {
+            plan = session.call(&op.name, &preview)?;
+        }
+    }
+    let targets = upload::targets(files, &plan)?;
+    upload::put_all(files, &targets)?;
+    let result = session.call(&op.name, &upload::with_paths(&args, files, &targets))?;
+    print_result(&result, globals);
+    Ok(0)
+}
+
+fn print_result(result: &Value, globals: &Globals) {
+    let result = upload::without_urls(result);
     if globals.json {
         let mut out = std::io::stdout();
         let _ = writeln!(
@@ -843,7 +954,15 @@ fn run_operation(
             }]]);
         }
     }
-    Ok(0)
+}
+
+/// What the command screen says of an operation that uploads files: it does not run
+/// them (the progress of an upload needs the terminal), the shell does.
+pub fn uploads_note(op: &Operation) -> String {
+    format!(
+        "파일을 올리는 명령은 이 화면에서 실행하지 않습니다. 터미널에서 aiku {} …로 실행하세요.",
+        op.words()
+    )
 }
 
 /// The base URL shown to people: without the scheme, and only when it is not aiku.kr.

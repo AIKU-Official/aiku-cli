@@ -10,15 +10,15 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## 연산
 
-지금 카탈로그에는 연산 53개가 영역별로 있습니다(`packages/core/src/ops/`).
+지금 카탈로그에는 연산 56개가 영역별로 있습니다(`packages/core/src/ops/`).
 
 | 영역            | 연산                                                                                                                                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                           |
 | 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                 |
-| 발표            | `talks.list` `talks.add` `talks.update` `talks.remove`                                                                                                                                                                                          |
+| 발표            | `talks.list` `talks.add` `talks.update` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                  |
 | 상벌점          | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove`                                                                                                                                                                   |
-| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                         |
+| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                    |
 | 사이트          | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
 | 기록            | `history.list` `history.undo`                                                                                                                                                                                                                   |
 
@@ -26,6 +26,10 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 `generation`·`grade`·`all`로, 세션은 `numbers`(`3-4`, `1,3,5`)로 고릅니다. 명단에 없는 사람은 `guests`에 넣습니다.
 모든 쓰기는 `dry_run`을 받아 바뀔 내용을 먼저 돌려주고, 실제로 저장하면 되돌릴 수 있는 한 묶음(`batch`)이 되어
 `history.undo`로 통째로 되돌립니다.
+
+파일을 받는 연산(`talks.files_add`, `projects.files_set`)은 카탈로그 설명에 `uploads`(`[{ "arg": "files", "many": true, "kind": "pdf" }]`)가 있습니다.
+그 인자에는 파일마다 `{ name, bytes }`를 주고 `dry_run`으로 먼저 실행하면, 답의 `uploads`에 파일마다 서명된 `url`과 `path`가 옵니다.
+파일을 그 `url`로 바로 PUT한 뒤, 같은 인자에 `path`를 채워 다시 실행하면 저장됩니다. 파일은 aiku.kr 서버를 거치지 않습니다.
 
 연산마다 DB에 같은 이름의 함수(`ops.members_find` 등)가 있고,
 그 함수가 실행하는 사람(actor, 회원 id)의 권한을 다시 확인합니다. 권한은 네 단계입니다(높은 순).
@@ -101,9 +105,27 @@ aiku history undo --batch <id>
 - `AIKU_URL`: 붙을 서버. 기본은 `https://aiku.kr`, 개발 중에는 `AIKU_URL=http://localhost:3000`.
 - `aiku completions <bash|zsh|fish|powershell|elvish>`: 셸 자동 완성 스크립트.
 
-오류는 코드와 한국어 설명으로 나옵니다. 종료 코드: 2 명령을 잘못 씀, 3 로그인 필요, 4 `OPS_FORBIDDEN`, 5 `OPS_NOT_FOUND`, 6 `OPS_AMBIGUOUS`, 7 `OPS_INVALID_ARGS`, 8 서버에 닿지 않음(`OPS_UNAVAILABLE` 포함), 9 쓰기를 실행하지 않음.
+오류는 코드와 한국어 설명으로 나옵니다. 종료 코드: 2 명령을 잘못 씀, 3 로그인 필요, 4 `OPS_FORBIDDEN`, 5 `OPS_NOT_FOUND`, 6 `OPS_AMBIGUOUS`, 7 `OPS_INVALID_ARGS`, 8 서버나 파일 저장소에 닿지 않음(`OPS_UNAVAILABLE`, `CLI_UPLOAD` 포함), 9 쓰기를 실행하지 않음.
 
 예전 TypeScript 명령(`packages/cli`)은 로컬 스택에 바로 붙습니다: `aiku --local --as <회원 id> ...`. 연결 URL은 `AIKU_AGENT_DB_URL`이나 aiku-page에서 `pnpm db:agent:local`이 만드는 `.env.agent.local`에서 읽습니다.
+
+### 파일 올리기
+
+발표자료와 프로젝트 사진처럼 사이트에서만 올리던 파일도 명령으로 올립니다. 파일을 받는 옵션에는 이 컴퓨터의 파일 경로를 줍니다.
+
+```sh
+aiku talks list --season 26-2 --kind 세미나 --number 12     # 발표 id 찾기
+aiku talks files-add --talk <발표 id> --files slides.pdf appendix.pdf
+aiku talks files-remove --talk <발표 id> --files slides.pdf
+aiku projects files-set --project <프로젝트 id> --presentation final.pdf --images-add demo.png team.jpg
+aiku projects files-set --project <프로젝트 id> --presentation none   # 발표자료 빼기
+```
+
+- 파일 여러 개는 옵션 하나 뒤에 이어 쓰거나(`--files a.pdf b.pdf`) 옵션을 되풀이합니다(`--files a.pdf --files b.pdf`). 파일 이름에 쉼표가 있어도 나누지 않습니다.
+- 먼저 미리보기로 올릴 파일과 크기를 보여 주고 묻습니다. 실행하면 파일을 하나씩 올리고(파일마다 한 줄), 모두 올라간 뒤에 저장합니다. `--yes`는 묻는 것만 건너뜁니다. `--dry-run`은 미리보기만 보여 주고 파일은 올리지 않습니다.
+- 파일이 없거나 폴더면 아무것도 보내기 전에 멈춥니다(`CLI_LOCAL`). 올리다 실패하면 그 파일 이름을 알려 주고 저장하지 않습니다(`CLI_UPLOAD`, 종료 코드 8). 먼저 올라간 파일은 어디에도 이어지지 않아 다음 날 저장소 정리 때 지워지므로, 같은 명령을 다시 실행하면 됩니다.
+- 발표자료는 PDF, 사진은 gif, jpeg, jpg, png, webp만 받고 크기 제한은 사이트와 같습니다. 맞지 않으면 미리보기에서 서버가 거절합니다.
+- 명령 화면(`aiku`)에서는 파일을 올리는 명령을 실행하지 않습니다. 터미널에서 실행합니다.
 
 ## 개발
 

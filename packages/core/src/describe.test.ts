@@ -25,4 +25,29 @@ describe("describeCatalog", () => {
       properties: { query: { type: "string" }, generation: { type: "integer" } },
     });
   });
+
+  it("names the arguments that carry files, and only for operations that take them", () => {
+    const add = describeOp(catalog.find((op) => op.name === "talks.files_add")!);
+    expect(add.uploads).toEqual([{ arg: "files", many: true, kind: "pdf" }]);
+    const set = describeOp(catalog.find((op) => op.name === "projects.files_set")!);
+    expect(set.uploads).toEqual([
+      { arg: "presentation", many: false, kind: "pdf" },
+      { arg: "images_add", many: true, kind: "image" },
+    ]);
+    expect(set.input).toMatchObject({
+      properties: {
+        presentation: {
+          anyOf: [{ type: "object", required: ["name", "bytes"] }, { type: "null" }],
+        },
+        images_add: { type: "array", items: { type: "object" } },
+      },
+    });
+    const remove = describeOp(catalog.find((op) => op.name === "talks.files_remove")!);
+    expect(remove).not.toHaveProperty("uploads");
+    expect(
+      describeCatalog(catalog)
+        .filter((op) => op.uploads)
+        .map((op) => op.name),
+    ).toEqual(["talks.files_add", "projects.files_set"]);
+  });
 });

@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { dryRun, guests, kind, list, number, rpc, season } from "../fields";
+import { dryRun, guests, kind, list, number, rpc, season, uploadItem } from "../fields";
 
 /**
  * Writing the site's content: the talks of a program session, projects and
  * their participants, and the field tags both use. People are roster members
  * ("이찬", "이찬(7)", or an id); anyone not on the roster is given apart, as a
- * guest, and kept as a plain name. Files (slides, pictures) are uploaded on the
- * site, never here.
+ * guest, and kept as a plain name. Files (a talk's PDFs, a project's slides and
+ * pictures) go through talks.files_add and projects.files_set: a dry run gives a
+ * signed URL per file, the client PUTs the file there, and the same call with
+ * each item's `path` keeps it.
  */
 
 /** One id, or several as a list or as one string split by commas. */
@@ -48,6 +50,10 @@ const force = z
     "딸린 것(발표자료·사진 파일, 리뷰, 태그 연결)까지 함께 지울 때 true. 파일은 다음 밤 저장소 정리 때 지워져, 그 뒤에는 되돌려도 돌아오지 않습니다.",
   );
 
+/** How an agent sends files, said once for every operation that takes them. */
+const UPLOAD_STEPS =
+  "파일은 세 단계로 올립니다: (1) dry_run true로 파일마다 name과 bytes만 주면 답의 uploads에 파일마다 url, content_type, path가 옵니다. (2) 각 파일을 그 url로 PUT합니다(헤더 content-type, content-length). (3) 같은 인자에 path를 채우고 dry_run false로 다시 실행해야 저장됩니다.";
+
 const projectFields = {
   one_line: z.string().max(300).optional().describe("한 줄 소개."),
   markdown: z.string().optional().describe("본문 소개(Markdown)."),
@@ -76,7 +82,7 @@ export const contentWriteOps = [
   defineOp({
     name: "talks.list",
     summary:
-      "회차의 발표 목록을 id와 함께 봅니다(제목, 키워드, 트랙, 발표자, 발표자료 수). number를 빼면 그 시즌 그 프로그램의 모든 회차를 봅니다.",
+      "회차의 발표 목록을 id와 함께 봅니다(제목, 키워드, 트랙, 발표자, 발표자료의 id·이름·크기). number를 빼면 그 시즌 그 프로그램의 모든 회차를 봅니다.",
     capability: "sessions:read",
     risk: "read",
     input: z.object(sessionRef),
@@ -148,9 +154,71 @@ export const contentWriteOps = [
     examples: ["세미나 12회에 잘못 넣은 발표 지워줘"],
   }),
   defineOp({
+    name: "talks.files_add",
+    summary: `발표에 발표자료(PDF)를 더합니다. 한 발표에 5개까지. ${UPLOAD_STEPS}`,
+    capability: "sessions:write",
+    risk: "low",
+    input: z.object({
+      talk: z.uuid().describe("발표 id. talks_list에서 얻습니다."),
+      files: z
+        .array(uploadItem("올릴 PDF 하나."))
+        .min(1)
+        .describe("올릴 PDF 목록: 파일마다 name, bytes (실제로 저장할 때는 path도)."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("talks_files_add"),
+    uploads: [{ arg: "files", many: true, kind: "pdf" }],
+    examples: ["세미나 12회 이찬 발표에 slides.pdf 올려줘"],
+  }),
+  defineOp({
+    name: "talks.files_remove",
+    summary:
+      "발표에서 발표자료를 뺍니다. 파일은 talks_list의 files에 나오는 id나 이름으로 고릅니다. 파일은 다음 밤 저장소 정리 때 지워지므로, 하루 안에는 history_undo로 되돌릴 수 있습니다.",
+    capability: "sessions:write",
+    risk: "low",
+    input: z.object({
+      talk: z.uuid().describe("발표 id. talks_list에서 얻습니다."),
+      files: list("뺄 파일의 id나 이름 목록. 같은 이름의 파일이 둘이면 id로 고릅니다."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("talks_files_remove"),
+    examples: ["그 발표에서 잘못 올린 draft.pdf 빼줘"],
+  }),
+  defineOp({
+    name: "projects.files_set",
+    summary: `프로젝트의 발표자료(PDF)와 사진을 바꿉니다. presentation은 발표자료를 바꾸고(null이면 지움), images_add는 사진을 더하고, images_remove는 projects_get의 image_paths에 있는 사진을 뺍니다. ${UPLOAD_STEPS}`,
+    capability: "projects:write",
+    risk: "low",
+    input: z.object({
+      project: z.uuid().describe("프로젝트 id. projects_list에서 얻습니다."),
+      presentation: uploadItem(
+        "새 발표자료 PDF: name, bytes (실제로 저장할 때는 path도). 지금 발표자료를 바꿉니다.",
+      )
+        .nullable()
+        .optional()
+        .describe(
+          "새 발표자료 PDF: name, bytes (실제로 저장할 때는 path도). null이면 발표자료를 지웁니다.",
+        ),
+      images_add: z
+        .array(uploadItem("더할 사진 하나."))
+        .optional()
+        .describe(
+          "더할 사진 목록(gif, jpeg, jpg, png, webp): 파일마다 name, bytes (실제로 저장할 때는 path도).",
+        ),
+      images_remove: list("뺄 사진의 키 목록. projects_get의 image_paths에서 고릅니다.").optional(),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("projects_files_set"),
+    uploads: [
+      { arg: "presentation", many: false, kind: "pdf" },
+      { arg: "images_add", many: true, kind: "image" },
+    ],
+    examples: ["그 프로젝트 발표자료를 final.pdf로 바꿔줘", "프로젝트에 사진 두 장 추가해줘"],
+  }),
+  defineOp({
     name: "projects.add",
     summary:
-      "프로젝트를 더합니다: 시즌, 제목, 소개, 링크, 참여자(members, guests)와 리더, 태그, 등수. 발표자료와 사진은 사이트에서 올립니다.",
+      "프로젝트를 더합니다: 시즌, 제목, 소개, 링크, 참여자(members, guests)와 리더, 태그, 등수. 발표자료와 사진은 만든 뒤 projects_files_set으로 올립니다.",
     capability: "projects:write",
     risk: "low",
     input: z.object({

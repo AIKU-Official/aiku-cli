@@ -470,3 +470,256 @@ fn bare_aiku_outside_a_terminal_prints_help() {
     );
     mock.stop();
 }
+
+const TALK: &str = "00000000-0000-4000-8000-0000000000aa";
+
+/// A file under the test's folder, its path as typed on the command line.
+fn file(env: &Env, name: &str, bytes: &[u8]) -> String {
+    let path = env.dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn files_go_to_the_bucket_after_the_preview_and_the_real_run_names_them() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let a_bytes: Vec<u8> = b"%PDF-1.7\n\xff\x00binary"
+        .iter()
+        .copied()
+        .cycle()
+        .take(70_000)
+        .collect();
+    let a = file(&env, "a.pdf", &a_bytes);
+    let b = file(&env, "b final.pdf", b"%PDF-1.4 small");
+    let args = ["talks", "files-add", "--talk", TALK, "--files", &a, &b];
+
+    // Not a terminal and no --yes: the plan with the files, then a refusal; nothing is put.
+    let output = env.run(&args);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("미리보기"), "{err}");
+    assert!(err.contains("올릴 파일 2개"), "{err}");
+    assert!(err.contains("a.pdf  68 KB"), "{err}");
+    assert!(err.contains("b final.pdf  14 B"), "{err}");
+    assert!(
+        !err.contains("X-Amz-Signature"),
+        "no signed URL is shown: {err}"
+    );
+    {
+        let s = mock.state();
+        assert!(s.uploads.is_empty());
+        assert_eq!(s.calls.len(), 1);
+        assert_eq!(
+            s.calls[0].1,
+            json!({
+                "talk": TALK,
+                "files": [{ "name": "a.pdf", "bytes": 70_000 }, { "name": "b final.pdf", "bytes": 14 }],
+                "dry_run": true
+            })
+        );
+    }
+
+    // --yes: dry run, both files to the bucket, then the real run with their paths.
+    let mut with_yes = args.to_vec();
+    with_yes.push("--yes");
+    let output = env.run(&with_yes);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("올림 1/2  a.pdf  68 KB"), "{err}");
+    assert!(err.contains("올림 2/2  b final.pdf  14 B"), "{err}");
+    assert!(err.contains("파일 2개를 올렸습니다"), "{err}");
+    assert!(
+        stdout(&output)
+            .contains("되돌리려면: aiku history undo --batch 00000000-0000-4000-8000-0000000ccccc"),
+        "{}",
+        stdout(&output)
+    );
+    {
+        let s = mock.state();
+        assert_eq!(s.uploads.len(), 2);
+        let key = format!("talks/{TALK}/1797000000000-0123456789abcdef-a.pdf");
+        assert_eq!(s.uploads[0].key, key);
+        assert_eq!(s.uploads[0].body, a_bytes, "the bytes arrive as they are");
+        assert_eq!(
+            s.uploads[0].content_type.as_deref(),
+            Some("application/pdf")
+        );
+        assert_eq!(s.uploads[0].content_length.as_deref(), Some("70000"));
+        assert_eq!(
+            s.uploads[0].authorization, None,
+            "no token goes to the bucket"
+        );
+        assert_eq!(s.uploads[1].body, b"%PDF-1.4 small");
+        let calls = &s.calls;
+        assert_eq!(
+            calls.len(),
+            3,
+            "the earlier dry run, this dry run, the real run"
+        );
+        assert_eq!(calls[1].1["dry_run"], json!(true));
+        let real = &calls[2].1;
+        assert_eq!(real["dry_run"], json!(false));
+        assert_eq!(
+            real["files"][0],
+            json!({ "name": "a.pdf", "bytes": 70_000, "path": key })
+        );
+        assert_eq!(
+            real["files"][1]["path"],
+            format!("talks/{TALK}/1797000000000-0123456789abcdef-b-final.pdf")
+        );
+    }
+
+    // --dry-run: the plan only, without its URLs; nothing is put.
+    let mut dry = args.to_vec();
+    dry.extend(["--dry-run", "--json"]);
+    let output = env.run(&dry);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let answer: Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+    assert_eq!(answer["dry_run"], json!(true));
+    assert_eq!(answer["uploads"][0]["name"], "a.pdf");
+    assert!(answer["uploads"][0].get("url").is_none(), "{answer}");
+    assert_eq!(mock.state().uploads.len(), 2);
+    mock.stop();
+}
+
+#[test]
+fn a_missing_file_stops_before_anything_is_sent() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let a = file(&env, "a.pdf", b"%PDF");
+    let missing = env.dir.path().join("없는 파일.pdf");
+    let missing = missing.to_string_lossy();
+    let output = env.run(&[
+        "talks",
+        "files-add",
+        "--talk",
+        TALK,
+        "--files",
+        &a,
+        "--files",
+        &missing,
+        "--yes",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let err = stderr(&output);
+    assert!(err.contains("CLI_LOCAL"), "{err}");
+    assert!(
+        err.contains("파일이 없습니다") && err.contains("없는 파일.pdf"),
+        "{err}"
+    );
+    // A folder is no file either.
+    let folder = env.dir.path().to_string_lossy().into_owned();
+    let output = env.run(&[
+        "talks",
+        "files-add",
+        "--talk",
+        TALK,
+        "--files",
+        &folder,
+        "--yes",
+    ]);
+    assert!(
+        stderr(&output).contains("파일이 아닙니다"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(mock.state().calls.is_empty());
+    assert!(mock.state().uploads.is_empty());
+    mock.stop();
+}
+
+#[test]
+fn a_failed_upload_names_the_file_and_saves_nothing() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let a = file(&env, "a.pdf", b"%PDF-1.7 a");
+    let broken = file(&env, "broken.pdf", b"%PDF-1.7 b");
+    let output = env.run(&[
+        "talks",
+        "files-add",
+        "--talk",
+        TALK,
+        "--files",
+        &a,
+        &broken,
+        "--yes",
+    ]);
+    assert_eq!(output.status.code(), Some(8), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("CLI_UPLOAD"), "{err}");
+    assert!(
+        err.contains("파일을 올리지 못했습니다: broken.pdf (HTTP 403)"),
+        "{err}"
+    );
+    assert!(err.contains("아무것도 저장하지 않았습니다"), "{err}");
+    let s = mock.state();
+    assert_eq!(s.uploads.len(), 1, "the file before it went up");
+    assert_eq!(s.calls.len(), 1, "only the dry run; no real run");
+    drop(s);
+    mock.stop();
+}
+
+#[test]
+fn project_files_take_one_presentation_none_to_clear_and_many_pictures() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let project = "00000000-0000-4000-8000-0000000000bb";
+    let output = env.run(&["projects", "files-set", "--help"]);
+    let out = stdout(&output);
+    assert!(out.contains("--presentation <파일>"), "{out}");
+    assert!(out.contains("none이면 지금 파일을 뺍니다"), "{out}");
+    assert!(out.contains("--images-add <파일 여러 개>"), "{out}");
+
+    let photo = file(&env, "photo.png", &[0x89, b'P', b'N', b'G', 0, 1, 2]);
+    let output = env.run(&[
+        "projects",
+        "files-set",
+        "--project",
+        project,
+        "--presentation",
+        "none",
+        "--images-add",
+        &photo,
+        "--yes",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    {
+        let s = mock.state();
+        assert_eq!(
+            s.calls[0].1,
+            json!({
+                "project": project, "presentation": null,
+                "images_add": [{ "name": "photo.png", "bytes": 7 }], "dry_run": true
+            })
+        );
+        assert_eq!(s.uploads[0].content_type.as_deref(), Some("image/png"));
+        assert_eq!(s.calls[1].1["presentation"], Value::Null);
+        assert!(s.calls[1].1["images_add"][0]["path"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("projects/{project}/")));
+    }
+
+    let slides = file(&env, "slides.pdf", b"%PDF-1.7 slides");
+    let output = env.run(&[
+        "projects",
+        "files-set",
+        "--project",
+        project,
+        "--presentation",
+        &slides,
+        "--yes",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let s = mock.state();
+    let real = &s.calls.last().unwrap().1;
+    assert_eq!(real["presentation"]["name"], "slides.pdf");
+    assert_eq!(real["presentation"]["bytes"], 15);
+    assert!(real["presentation"]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("-slides.pdf"));
+    drop(s);
+    mock.stop();
+}

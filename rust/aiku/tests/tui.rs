@@ -64,7 +64,7 @@ fn home_screen_snapshot() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
-    assert!(text.contains("명령 14개 · 실행할 수 있는 명령 12개"));
+    assert!(text.contains("명령 17개 · 실행할 수 있는 명령 15개"));
     assert!(
         text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
         "{text}"
@@ -257,4 +257,24 @@ fn signed_out_screen_offers_login() {
     assert!(text.contains("로그인 안 됨"), "{text}");
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.exit, Some(aiku::tui::Exit::Login));
+}
+
+#[test]
+fn operations_that_upload_files_point_to_the_terminal() {
+    let executor: Executor = Arc::new(|name: &str, _: &Value| {
+        panic!("{name} must not run from the screen");
+    });
+    let mut app = app(Some(executor));
+    // The form does not open; the detail says where to run it.
+    assert!(!app.open("talks.files_add"));
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("파일을 올리는 명령은 이 화면에서"), "{text}");
+    assert!(text.contains("파일 여러 개 필수"), "{text}");
+    // Nor does the command line run it, with or without --yes; the line is kept.
+    let line = "talks files-add --talk 00000000-0000-4000-8000-0000000000aa --files a.pdf --yes";
+    app.type_line(line);
+    assert!(app.confirm.is_none() && app.running.is_none());
+    assert_eq!(app.prompt.text, line);
+    let (status, error) = app.status.clone().unwrap();
+    assert!(error && status.contains("aiku talks files-add"), "{status}");
 }

@@ -19,7 +19,7 @@ export const projectsOps = [
   }),
   defineOp({
     name: "projects.get",
-    summary: "프로젝트 하나의 소개, 참여자, 태그, 링크를 봅니다.",
+    summary: "프로젝트 하나의 소개, 참여자, 태그, 링크와 발표자료·사진의 키를 봅니다.",
     capability: "projects:read",
     risk: "read",
     input: z.object({ project: z.uuid().describe("프로젝트 id. projects_list에서 얻습니다.") }),

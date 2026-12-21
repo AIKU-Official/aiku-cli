@@ -25,6 +25,8 @@ pub mod code {
     pub const LOGIN_FAILED: &str = "CLI_LOGIN_FAILED";
     /// Reading or writing a local file failed.
     pub const LOCAL: &str = "CLI_LOCAL";
+    /// A file could not be uploaded to the bucket, so nothing was saved.
+    pub const UPLOAD: &str = "CLI_UPLOAD";
 }
 
 /// An error with a code and a Korean detail.
@@ -94,7 +96,7 @@ impl Failure {
             code::NOT_FOUND => 5,
             code::AMBIGUOUS => 6,
             code::INVALID_ARGS => 7,
-            code::UNAVAILABLE | code::NETWORK => 8,
+            code::UNAVAILABLE | code::NETWORK | code::UPLOAD => 8,
             code::CANCELLED | code::CONFIRM_REQUIRED => 9,
             _ => 1,
         }

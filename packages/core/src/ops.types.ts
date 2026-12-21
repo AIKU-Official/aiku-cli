@@ -59,6 +59,7 @@ export type Database = {
       }
       arg_uuid: { Args: { p_args: Json; p_key: string }; Returns: string }
       args: { Args: { p_allowed: string[]; p_args: Json }; Returns: Json }
+      ascii_base_name: { Args: { p_name: string }; Returns: string }
       attendance_clear: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -74,6 +75,7 @@ export type Database = {
       check_member_name: { Args: { p_name: string }; Returns: string }
       fail: { Args: { p_code: string; p_detail: string }; Returns: undefined }
       fail_text: { Args: { p_code: string; p_detail: string }; Returns: string }
+      file_extension: { Args: { p_name: string }; Returns: string }
       finish_write: { Args: { p_args: Json; p_result: Json }; Returns: Json }
       generation_positions: { Args: { p_generation: string }; Returns: Json }
       generations_add: {
@@ -136,6 +138,7 @@ export type Database = {
         Returns: number
       }
       project_files: { Args: { p_project: string }; Returns: number }
+      project_files_json: { Args: { p_project: string }; Returns: Json }
       project_json: { Args: { p_project: string }; Returns: Json }
       project_leaders_set: {
         Args: { p_project: string; p_refs: string[] }
@@ -156,6 +159,10 @@ export type Database = {
       }
       project_tag_names: { Args: { p_project: string }; Returns: string[] }
       projects_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      projects_files_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       projects_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       projects_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       projects_remove: {
@@ -302,6 +309,7 @@ export type Database = {
       tags_merge: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_rename: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      talk_files_json: { Args: { p_talk: string }; Returns: Json }
       talk_json: { Args: { p_talk: string }; Returns: Json }
       talk_keywords: {
         Args: { p_args: Json; p_key: string }
@@ -320,6 +328,14 @@ export type Database = {
       talk_session_json: { Args: { p_session: string }; Returns: Json }
       talk_title: { Args: { p_args: Json }; Returns: string }
       talks_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      talks_files_add: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      talks_files_remove: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       talks_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -327,6 +343,22 @@ export type Database = {
       update_values: {
         Args: { p_id: string; p_table: unknown; p_values: Json }
         Returns: Json
+      }
+      upload_extensions: { Args: { p_kind: string }; Returns: string[] }
+      upload_items: {
+        Args: {
+          p_args: Json
+          p_entity: string
+          p_key: string
+          p_kind: string
+          p_many: boolean
+          p_scope: string
+        }
+        Returns: Json
+      }
+      upload_key: {
+        Args: { p_entity: string; p_name: string; p_scope: string }
+        Returns: string
       }
     }
     Enums: {

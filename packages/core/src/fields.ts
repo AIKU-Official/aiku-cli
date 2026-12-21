@@ -86,3 +86,21 @@ export const dryRun = z
   .describe(
     "true면 바뀔 내용만 보여 주고 아무것도 저장하지 않습니다. 쓰기 전에 먼저 이렇게 실행해 계획을 보여 주세요.",
   );
+
+/**
+ * One file to upload: its name (with the extension) and size. A dry run answers
+ * with where to PUT it; the real run sends the same item with the `path` the
+ * dry run gave, once the file is up.
+ */
+export const uploadItem = (description: string) =>
+  z
+    .object({
+      name: z.string().min(1).describe("파일 이름, 확장자까지. 예: slides.pdf."),
+      bytes: z.number().int().positive().describe("파일 크기(바이트)."),
+      path: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("dry run이 준 path. 파일을 올린 뒤 실제로 저장할 때만 넣습니다."),
+    })
+    .describe(description);

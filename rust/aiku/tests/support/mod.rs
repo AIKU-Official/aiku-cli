@@ -51,7 +51,19 @@ pub struct State {
     pub revoked: Vec<String>,
     pub valid_access: HashSet<String>,
     pub valid_refresh: HashSet<String>,
+    /// Files PUT to the fake bucket, in order.
+    pub uploads: Vec<Uploaded>,
     issued: usize,
+}
+
+/// One PUT to the fake bucket (`/upload/<key>`).
+#[derive(Debug, Clone)]
+pub struct Uploaded {
+    pub key: String,
+    pub content_type: Option<String>,
+    pub content_length: Option<String>,
+    pub authorization: Option<String>,
+    pub body: Vec<u8>,
 }
 
 impl State {
@@ -86,17 +98,19 @@ impl Mock {
             s.valid_access.insert("access-0".into());
             s.valid_refresh.insert("refresh-0".into());
         }
+        let url = format!("http://127.0.0.1:{port}");
         let handle = {
             let server = server.clone();
             let state = state.clone();
+            let base = url.clone();
             std::thread::spawn(move || {
                 for request in server.incoming_requests() {
-                    handle(request, &state, &options);
+                    handle(request, &state, &options, &base);
                 }
             })
         };
         Mock {
-            url: format!("http://127.0.0.1:{port}"),
+            url,
             state,
             server,
             handle: Some(handle),
@@ -180,13 +194,51 @@ fn bearer(request: &Request) -> Option<String> {
         .and_then(|h| h.value.as_str().strip_prefix("Bearer ").map(str::to_string))
 }
 
-fn handle(mut request: Request, state: &Arc<Mutex<State>>, options: &Options) {
-    let mut body = String::new();
-    let _ = request.as_reader().read_to_string(&mut body);
+fn handle(mut request: Request, state: &Arc<Mutex<State>>, options: &Options, base: &str) {
+    let mut bytes = Vec::new();
+    let _ = request.as_reader().read_to_end(&mut bytes);
     let path = request.url().split('?').next().unwrap_or("").to_string();
     let method = request.method().as_str().to_string();
-    let response = route(&method, &path, &body, &request, state, options);
+    if method == "PUT" {
+        let response = put(&path, bytes, &request, state);
+        let _ = request.respond(response);
+        return;
+    }
+    let body = String::from_utf8_lossy(&bytes).into_owned();
+    let response = route(&method, &path, &body, &request, state, options, base);
     let _ = request.respond(response);
+}
+
+fn header_value(request: &Request, name: &'static str) -> Option<String> {
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv(name))
+        .map(|h| h.value.as_str().to_string())
+}
+
+/// The fake uploads bucket: a key with `broken` in it is refused, as a bad signature is.
+fn put(
+    path: &str,
+    body: Vec<u8>,
+    request: &Request,
+    state: &Arc<Mutex<State>>,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let Some(key) = path.strip_prefix("/upload/") else {
+        return Response::from_string("").with_status_code(404);
+    };
+    if key.contains("broken") {
+        return Response::from_string("<Error><Code>SignatureDoesNotMatch</Code></Error>")
+            .with_status_code(403);
+    }
+    state.lock().unwrap().uploads.push(Uploaded {
+        key: key.to_string(),
+        content_type: header_value(request, "Content-Type"),
+        content_length: header_value(request, "Content-Length"),
+        authorization: header_value(request, "Authorization"),
+        body,
+    });
+    Response::from_string("").with_status_code(200)
 }
 
 fn route(
@@ -196,6 +248,7 @@ fn route(
     request: &Request,
     state: &Arc<Mutex<State>>,
     options: &Options,
+    base: &str,
 ) -> Response<std::io::Cursor<Vec<u8>>> {
     let mut s = state.lock().unwrap();
     match (method, path) {
@@ -286,7 +339,7 @@ fn route(
             let name = &p["/api/ops/".len()..];
             let args: Value = serde_json::from_str(body).unwrap_or(Value::Null);
             s.calls.push((name.to_string(), args.clone()));
-            run_op(name, &args)
+            run_op(name, &args, &s, base)
         }
         _ => error(404, "OPS_NOT_FOUND", "없는 주소입니다."),
     }
@@ -301,7 +354,12 @@ fn members() -> Value {
     ])
 }
 
-fn run_op(name: &str, args: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
+fn run_op(
+    name: &str,
+    args: &Value,
+    state: &State,
+    base: &str,
+) -> Response<std::io::Cursor<Vec<u8>>> {
     let catalog: Value = serde_json::from_str(CATALOG).expect("fixture parses");
     let Some(op) = catalog["operations"]
         .as_array()
@@ -322,6 +380,9 @@ fn run_op(name: &str, args: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
                 return error(400, "OPS_INVALID_ARGS", &format!("{key}이(가) 필요합니다."));
             }
         }
+    }
+    if let Some(uploads) = op["uploads"].as_array() {
+        return run_upload_op(name, args, uploads, state, base);
     }
     let result = match name {
         "members.find" => {
@@ -386,5 +447,110 @@ fn run_op(name: &str, args: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
         }
         _ => json!([]),
     };
+    json_response(200, &json!({ "result": result }))
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name
+        .rsplit('.')
+        .next()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("pdf") => "application/pdf",
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+/// An operation with uploads, as the gateway and its SQL function answer it: a dry run
+/// gives each item a key and a signed URL (here the fake bucket); the real run checks
+/// each item's file is in the bucket with its size.
+fn run_upload_op(
+    name: &str,
+    args: &Value,
+    uploads: &[Value],
+    state: &State,
+    base: &str,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let owner = args["talk"]
+        .as_str()
+        .or(args["project"].as_str())
+        .unwrap_or("x");
+    let folder = if name.starts_with("talks.") {
+        "talks"
+    } else {
+        "projects"
+    };
+    let mut entries = Vec::new();
+    let mut names = Vec::new();
+    for upload in uploads {
+        let arg = upload["arg"].as_str().unwrap_or("");
+        let items: Vec<Value> = match &args[arg] {
+            Value::Array(items) => items.clone(),
+            Value::Null => Vec::new(),
+            item => vec![item.clone()],
+        };
+        for (index, item) in items.iter().enumerate() {
+            let (Some(file), Some(bytes)) = (item["name"].as_str(), item["bytes"].as_u64()) else {
+                return error(400, "OPS_INVALID_ARGS", "파일은 {name, bytes}로 주세요.");
+            };
+            names.push(json!(file));
+            if args["dry_run"] == true {
+                if item.get("path").is_some() {
+                    return error(
+                        400,
+                        "OPS_INVALID_ARGS",
+                        "미리보기에는 path를 주지 않습니다.",
+                    );
+                }
+                // As keys.ts: runs of anything but [A-Za-z0-9_.-] become one `-`.
+                let mut ascii = String::new();
+                for ch in file.chars() {
+                    if ch.is_ascii_alphanumeric() || "_.-".contains(ch) {
+                        ascii.push(ch);
+                    } else if !ascii.ends_with('-') {
+                        ascii.push('-');
+                    }
+                }
+                let key = format!("{folder}/{owner}/1797000000000-0123456789abcdef-{ascii}");
+                entries.push(json!({
+                    "arg": arg, "index": index, "name": file, "bytes": bytes, "path": key,
+                    "content_type": content_type(file),
+                    "url": format!("{base}/upload/{key}?X-Amz-Signature=secret"),
+                    "expires_in": 600
+                }));
+            } else {
+                let Some(path) = item["path"].as_str() else {
+                    return error(400, "OPS_INVALID_ARGS", "path가 필요합니다.");
+                };
+                let there = state
+                    .uploads
+                    .iter()
+                    .any(|u| u.key == path && u.body.len() as u64 == bytes);
+                if !there {
+                    return error(
+                        400,
+                        "OPS_INVALID_ARGS",
+                        &format!("파일이 아직 올라가지 않았습니다: {file}"),
+                    );
+                }
+            }
+        }
+    }
+    let mut result = json!({
+        "operation": name, "files": names,
+        "rows_changed": names.len().max(1), "tables": ["session_talk_files"]
+    });
+    if args["dry_run"] == true {
+        result["dry_run"] = json!(true);
+        result["uploads"] = Value::Array(entries);
+    } else {
+        result["dry_run"] = json!(false);
+        result["batch"] = json!("00000000-0000-4000-8000-0000000ccccc");
+    }
     json_response(200, &json!({ "result": result }))
 }

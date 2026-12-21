@@ -414,7 +414,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
         ));
     }
     lines.push(Line::raw(""));
-    let fields = crate::schema::fields(&op.input);
+    let fields = op.fields();
     lines.push(Line::styled(
         "인자",
         theme.teal().add_modifier(Modifier::BOLD),
@@ -463,7 +463,11 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
         }
     }
     lines.push(Line::raw(""));
-    if op.allowed {
+    if op.allowed && !op.uploads.is_empty() {
+        for piece in wrap(&cli::uploads_note(op), width) {
+            lines.push(Line::styled(piece, theme.muted()));
+        }
+    } else if op.allowed {
         lines.push(Line::from(vec![
             Span::styled("입력창", theme.bold()),
             Span::styled("에 바로 칠 수 있습니다: ", theme.muted()),
@@ -485,10 +489,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
 /// The line to type for an operation: its words and its required flags.
 fn example_line(op: &Operation) -> String {
     let mut line = op.words();
-    for field in crate::schema::fields(&op.input)
-        .iter()
-        .filter(|f| f.required)
-    {
+    for field in op.fields().iter().filter(|f| f.required) {
         line.push_str(&format!(
             " --{} <{}>",
             cli::flag_of(field),
