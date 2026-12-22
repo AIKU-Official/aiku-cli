@@ -64,7 +64,7 @@ fn home_screen_snapshot() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
-    assert!(text.contains("명령 18개 · 실행할 수 있는 명령 16개"));
+    assert!(text.contains("명령 19개 · 실행할 수 있는 명령 17개"));
     assert!(
         text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
         "{text}"
@@ -202,6 +202,18 @@ fn a_write_asks_for_confirmation() {
     let text = screen(&mut app, 110, 36);
     assert!(text.contains("실행할까요?"), "{text}");
     assert!(text.contains("status   지각"), "{text}");
+    key(&mut app, KeyCode::Char('n'));
+    assert!(app.confirm.is_none());
+}
+
+#[test]
+fn a_write_that_cannot_be_undone_says_so_before_it_runs() {
+    let mut app = app(None);
+    assert!(app.open("history.clear"));
+    key(&mut app, KeyCode::F(5));
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("실행할까요?"), "{text}");
+    assert!(text.contains("실행하면 되돌릴 수 없습니다."), "{text}");
     key(&mut app, KeyCode::Char('n'));
     assert!(app.confirm.is_none());
 }

@@ -23,6 +23,23 @@ describe("catalog", () => {
     );
   });
 
+  it("marks only what cannot be undone as high risk", () => {
+    const high = catalog.filter((op) => op.risk === "high");
+    expect(high.map((op) => op.name)).toEqual(["history.clear"]);
+    const [clear] = high;
+    expect(clear!.capability).toBe("history:write");
+    expect(Object.keys(clear!.input.shape)).toEqual(["dry_run"]);
+    expect(clear!.summary).toContain("되돌릴 수 없습니다");
+    expect(clear!.summary).toContain("동의했을 때만");
+  });
+
+  it("reads the change history a page at a time", () => {
+    const list = catalog.find((op) => op.name === "history.list")!;
+    expect(list.input.parse({})).toEqual({});
+    expect(list.input.parse({ limit: 10, page: 2 })).toEqual({ limit: 10, page: 2 });
+    expect(list.input.safeParse({ page: 0 }).success).toBe(false);
+  });
+
   it("names each database function after its tool", () => {
     for (const op of catalog) expect(op.rpc, op.name).toBe(op.toolName);
   });

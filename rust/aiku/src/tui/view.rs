@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, Padding, Paragr
 use ratatui::Frame;
 use unicode_width::UnicodeWidthStr;
 
-use crate::catalog::{level_label, risk_label, Operation};
+use crate::catalog::{level_label, risk_label, Operation, HIGH_RISK_NOTE};
 use crate::colors::{self, gradient};
 use crate::render::{self, fit, wrap};
 use crate::schema::Kind;
@@ -408,10 +408,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
     let width = usize::from(inner.width);
     let mut lines = title_lines(theme, op, width);
     if op.risk == "high" {
-        lines.push(Line::styled(
-            "aiku.kr에서 운영진이 확인해야 반영됩니다.",
-            theme.muted(),
-        ));
+        lines.push(Line::styled(HIGH_RISK_NOTE, theme.error()));
     }
     lines.push(Line::raw(""));
     let fields = op.fields();

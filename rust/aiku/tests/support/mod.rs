@@ -454,6 +454,12 @@ fn run_op(
             }
             result
         }
+        // As the database answers: no batch, since nothing takes it back.
+        "history.clear" => json!({
+            "count": 42, "rows": 317, "from": "2026-12-01 10:00", "to": "2026-12-23 04:00",
+            "tables": [], "note": "다시는 되돌릴 수 없습니다.",
+            "dry_run": args["dry_run"] == true
+        }),
         "points.entries.add" => {
             json!({ "status": "pending", "detail": "aiku.kr에서 확인을 기다립니다." })
         }

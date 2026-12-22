@@ -257,10 +257,7 @@ fn help_lists_allowed_commands_and_works_offline_from_the_cache() {
         out.contains("members") && out.contains("recruitment"),
         "{out}"
     );
-    assert!(
-        !out.contains("history"),
-        "forbidden areas are hidden: {out}"
-    );
+    assert!(!out.contains("access"), "forbidden areas are hidden: {out}");
     assert!(out.contains("권한이 없는 명령 2개는 숨겼습니다"), "{out}");
     let output = env.run(&["points", "--help"]);
     assert!(
@@ -471,6 +468,44 @@ fn points_reset_needs_a_season_and_shows_how_many_members_it_reaches() {
         stdout(&output)
     );
     assert_eq!(mock.state().calls[1].1, json!({ "through": "26-2" }));
+    mock.stop();
+}
+
+#[test]
+fn history_clear_says_it_cannot_be_undone_and_gives_no_undo_hint() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let help = env.run(&["history", "clear", "--help"]);
+    assert!(
+        stdout(&help).contains("실행하면 되돌릴 수 없습니다."),
+        "{}",
+        stdout(&help)
+    );
+
+    // Not a terminal and no --yes: how much would go, then a refusal.
+    let output = env.run(&["history", "clear"]);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("미리보기"), "{err}");
+    assert!(err.contains("실행하면 되돌릴 수 없습니다."), "{err}");
+    for (key, value) in [("count", "42"), ("rows", "317")] {
+        let line = err.lines().find(|line| line.trim_start().starts_with(key));
+        assert!(line.is_some_and(|line| line.contains(value)), "{err}");
+    }
+    assert_eq!(
+        mock.state().calls,
+        [("history.clear".to_string(), json!({ "dry_run": true }))]
+    );
+
+    let output = env.run(&["history", "clear", "--yes"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        !stdout(&output).contains("history undo"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(mock.state().calls.len(), 2);
+    assert_eq!(mock.state().calls[1].1, json!({}));
     mock.stop();
 }
 

@@ -273,6 +273,9 @@ pub fn risk_label(risk: &str) -> &str {
     }
 }
 
+/// What is said of a high-risk operation wherever it is shown or asked about.
+pub const HIGH_RISK_NOTE: &str = "실행하면 되돌릴 수 없습니다.";
+
 #[cfg(test)]
 mod tests {
     use super::*;

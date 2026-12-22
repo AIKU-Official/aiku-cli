@@ -84,6 +84,7 @@ export type Database = {
         Returns: Json
       }
       guest_warnings: { Args: { p_names: string[] }; Returns: Json }
+      history_clear: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       history_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       history_undo: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       id_list: {

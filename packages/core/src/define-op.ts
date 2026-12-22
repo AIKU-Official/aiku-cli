@@ -3,8 +3,10 @@ import { z } from "zod";
 /**
  * How an operation may change the database.
  * - read: never writes.
- * - low: a write the agent may apply after showing its plan in the conversation.
- * - high: a write that only applies once the officer confirms it on aiku.kr.
+ * - low: a write the agent may apply after showing its plan in the conversation; it is one
+ *   batch that history.undo takes back.
+ * - high: a write that nothing can take back. It answers no batch, and the clients say so
+ *   before asking for a yes.
  */
 export type OpRisk = "read" | "low" | "high";
 

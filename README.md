@@ -10,7 +10,7 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## 연산
 
-지금 카탈로그에는 연산 60개가 영역별로 있습니다(`packages/core/src/ops/`).
+지금 카탈로그에는 연산 61개가 영역별로 있습니다(`packages/core/src/ops/`).
 
 | 영역            | 연산                                                                                                                                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,12 +20,13 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 | 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                    |
 | 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                    |
 | 사이트          | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
-| 기록            | `history.list` `history.undo`                                                                                                                                                                                                                   |
+| 기록            | `history.list` `history.undo` `history.clear`                                                                                                                                                                                                   |
 
 쓰기 연산은 SQL처럼 집합에 한 번에 작동합니다. 회원은 `members`(이름이나 id 목록, 같은 이름이 여럿이면 `"이찬(7)"`) 또는
 `generation`·`grade`·`all`로, 세션은 `numbers`(`3-4`, `1,3,5`)로 고릅니다. 명단에 없는 사람은 `guests`에 넣습니다.
 모든 쓰기는 `dry_run`을 받아 바뀔 내용을 먼저 돌려주고, 실제로 저장하면 되돌릴 수 있는 한 묶음(`batch`)이 되어
-`history.undo`로 통째로 되돌립니다.
+`history.undo`로 통째로 되돌립니다. 위험도가 `high`인 연산은 예외로, 저장하면 되돌릴 수 없고 `batch`도 없습니다.
+지금은 변경 기록을 영구히 비우는 `history.clear` 하나입니다.
 
 파일을 받는 연산(`talks.files_add`, `projects.files_set`)은 카탈로그 설명에 `uploads`(`[{ "arg": "files", "many": true, "kind": "pdf" }]`)가 있습니다.
 그 인자에는 파일마다 `{ name, bytes }`를 주고 `dry_run`으로 먼저 실행하면, 답의 `uploads`에 파일마다 서명된 `url`과 `path`가 옵니다.

@@ -223,7 +223,7 @@ fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
         if op.allowed { "" } else { " (권한 없음)" }
     ));
     if op.risk == "high" {
-        after.push("aiku.kr에서 운영진이 확인해야 반영됩니다.".into());
+        after.push(catalog::HIGH_RISK_NOTE.into());
     }
     if !op.examples.is_empty() {
         after.push("\n이럴 때 씁니다:".into());
@@ -659,8 +659,8 @@ pub fn preview_lines(op: &Operation, args: &Value) -> Vec<render::Line> {
     ]];
     if op.risk == "high" {
         lines.push(vec![Seg {
-            text: "aiku.kr에서 운영진이 확인해야 반영됩니다.".into(),
-            tone: Tone::Muted,
+            text: catalog::HIGH_RISK_NOTE.into(),
+            tone: Tone::Header,
         }]);
     }
     lines.push(vec![Seg {
@@ -738,6 +738,12 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
             tone: Tone::Muted,
         }],
     ];
+    if op.risk == "high" {
+        lines.push(vec![Seg {
+            text: catalog::HIGH_RISK_NOTE.into(),
+            tone: Tone::Header,
+        }]);
+    }
     let Some(map) = plan.as_object() else {
         lines.extend(render::render(plan, 100).into_iter().map(indent));
         return lines;
