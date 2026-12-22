@@ -87,6 +87,23 @@ describe("catalog", () => {
     }
   });
 
+  it("takes a schedule as rows or as a table of text", () => {
+    const set = catalog.find((op) => op.name === "schedule.set")!;
+    const base = { season: "27-1", kind: "세미나" };
+    const rows = [{ number: 1, date: "2027-03-04", speakers: ["이찬", "김용주"] }];
+    expect(set.input.parse({ ...base, rows })).toEqual({ ...base, rows });
+    const text = "1회 2027-01-14 | CV: 이찬 | NLP: 박서연";
+    expect(set.input.parse({ ...base, tracks: "CV, NLP", rows: text })).toMatchObject({
+      rows: text,
+    });
+    // Presenters may be taken away, and the season is never guessed.
+    expect(set.input.safeParse({ ...base, rows: [{ number: 1, speakers: [] }] }).success).toBe(
+      true,
+    );
+    expect(set.input.safeParse({ kind: "세미나", rows: text }).success).toBe(false);
+    expect(set.input.safeParse({ ...base, rows: [{ date: "2027-03-04" }] }).success).toBe(false);
+  });
+
   it("takes files as upload items, with a path only once they are up", () => {
     const add = catalog.find((op) => op.name === "talks.files_add")!;
     const talk = "00000000-0000-4000-8000-0000000000b1";

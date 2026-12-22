@@ -10,13 +10,13 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## 연산
 
-지금 카탈로그에는 연산 56개가 영역별로 있습니다(`packages/core/src/ops/`).
+지금 카탈로그에는 연산 59개가 영역별로 있습니다(`packages/core/src/ops/`).
 
 | 영역            | 연산                                                                                                                                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                           |
 | 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                 |
-| 발표            | `talks.list` `talks.add` `talks.update` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                  |
+| 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                      |
 | 상벌점          | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove`                                                                                                                                                                   |
 | 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                    |
 | 사이트          | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
@@ -108,6 +108,22 @@ aiku history undo --batch <id>
 오류는 코드와 한국어 설명으로 나옵니다. 종료 코드: 2 명령을 잘못 씀, 3 로그인 필요, 4 `OPS_FORBIDDEN`, 5 `OPS_NOT_FOUND`, 6 `OPS_AMBIGUOUS`, 7 `OPS_INVALID_ARGS`, 8 서버나 파일 저장소에 닿지 않음(`OPS_UNAVAILABLE`, `CLI_UPLOAD` 포함), 9 쓰기를 실행하지 않음.
 
 예전 TypeScript 명령(`packages/cli`)은 로컬 스택에 바로 붙습니다: `aiku --local --as <회원 id> ...`. 연결 URL은 `AIKU_AGENT_DB_URL`이나 aiku-page에서 `pnpm db:agent:local`이 만드는 `.env.agent.local`에서 읽습니다.
+
+### 일정표
+
+세미나와 모멘텀의 일정표(회차, 날짜, 트랙, 발표자)는 따로 저장하지 않고 세션과 발표에서 바로 만듭니다. 그래서 여기서 바꾸면 사이트의 일정표, 회차 카드, 캘린더가 함께 바뀝니다.
+
+```sh
+aiku schedule get --kind 세미나 --season 26-2
+aiku schedule set --kind 세미나 --season 27-1 --rows "1회 2027-03-04 | 이찬, 김용주; 2회 2027-03-11 | 박서연"
+aiku schedule set --kind "시니어 모멘텀" --season 27-겨울 --tracks CV,NLP --rows "1회 2027-01-14 | CV: 이찬 | NLP: 박서연"
+aiku talks move --kind 세미나 --season 27-1 --speaker 이찬 --swap-with 박서연   # 순서 맞바꾸기
+aiku talks move --kind 세미나 --season 27-1 --speaker 이찬 --to 5              # 5회로 옮기기
+```
+
+- `--rows`에는 회차마다 한 줄씩, 줄은 `;`이나 줄바꿈으로, 칸은 `|`로 나눕니다. 적지 않은 회차는 그대로 둡니다. 없던 회차는 날짜를 함께 주면 새로 만듭니다.
+- 발표자마다 빈 발표가 하나씩 생기고, 발표자가 사이트에서 제목과 자료를 채웁니다. 채운 발표는 발표자를 따라 옮겨 가고, 말없이 지워지지 않습니다.
+- 명단에 없는 발표자나 메모까지 넣으려면 `--input-json`으로 `rows`를 목록으로 줍니다. `schedule get --json`의 `rows`를 고쳐 그대로 넣어도 됩니다.
 
 ### 파일 올리기
 

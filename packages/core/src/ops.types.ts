@@ -76,6 +76,7 @@ export type Database = {
       fail: { Args: { p_code: string; p_detail: string }; Returns: undefined }
       fail_text: { Args: { p_code: string; p_detail: string }; Returns: string }
       file_extension: { Args: { p_name: string }; Returns: string }
+      find_run: { Args: { p_kind: string; p_season: string }; Returns: string }
       finish_write: { Args: { p_args: Json; p_result: Json }; Returns: Json }
       generation_positions: { Args: { p_generation: string }; Returns: Json }
       generations_add: {
@@ -112,9 +113,14 @@ export type Database = {
       news_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }
+      next_talk_place: { Args: { p_session: string }; Returns: number }
       people_list: {
         Args: { p_guests?: string[]; p_refs: string[] }
         Returns: Json
+      }
+      person_ref: {
+        Args: { p_member: string; p_name: string }
+        Returns: string
       }
       personal_areas: { Args: never; Returns: string[] }
       points_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -133,6 +139,15 @@ export type Database = {
         Returns: Json
       }
       positions_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      presenter_talk: {
+        Args: {
+          p_number: number
+          p_number_key: string
+          p_ref: string
+          p_run: string
+        }
+        Returns: string
+      }
       project_award: {
         Args: { p_args: Json; p_project: string; p_season: string }
         Returns: number
@@ -281,6 +296,22 @@ export type Database = {
       retake_threshold: { Args: never; Returns: number }
       roster_areas: { Args: never; Returns: string[] }
       run_tracks_label: { Args: { p_run: string }; Returns: string }
+      schedule_args: { Args: { p_args: Json }; Returns: Json }
+      schedule_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      schedule_kind: {
+        Args: { p_args: Json }
+        Returns: unknown
+        SetofOptions: {
+          from: "*"
+          to: "session_kinds"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      schedule_line: { Args: { p_session: string }; Returns: string }
+      schedule_lines: { Args: { p_run: string }; Returns: Json }
+      schedule_rows: { Args: { p_run: string }; Returns: Json }
+      schedule_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       seasons_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       seasons_resolve: {
         Args: { p_actor: string; p_args: Json }
@@ -309,12 +340,14 @@ export type Database = {
       tags_merge: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_rename: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      talk_contents: { Args: { p_talk: string }; Returns: string }
       talk_files_json: { Args: { p_talk: string }; Returns: Json }
       talk_json: { Args: { p_talk: string }; Returns: Json }
       talk_keywords: {
         Args: { p_args: Json; p_key: string }
         Returns: string[]
       }
+      talk_label: { Args: { p_talk: string }; Returns: string }
       talk_session: {
         Args: { p_args: Json }
         Returns: unknown
@@ -337,6 +370,7 @@ export type Database = {
         Returns: Json
       }
       talks_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      talks_move: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       today: { Args: never; Returns: string }
