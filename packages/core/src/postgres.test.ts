@@ -101,24 +101,17 @@ describe.skipIf(!local.url || !local.actor)("against the local stack", () => {
   it("answers a dry run with its plan and keeps nothing", async () => {
     const officer = createPostgresRunner({ url: local.url!, actor: local.actor! });
     try {
-      const me = (await officer(op("members.get"), { member: local.actor! })) as {
-        generation_number: number;
-      };
-      const args = { generation: me.generation_number, points: 0.5, title: "dry run test" };
-      const plan = (await officer(op("points.add"), { ...args, dry_run: true })) as {
-        dry_run: boolean;
-        count: number;
-        rows_changed: number;
-        tables: string[];
-      };
-      expect(plan).toMatchObject({ dry_run: true, rows_changed: plan.count + 1 });
-      expect(plan.tables.sort()).toEqual(["point_event_members", "point_events"]);
-      const history = (await officer(op("history.list"), { limit: 5 })) as {
-        batches: { summary: string | null }[];
-      };
-      expect(history.batches.map((batch) => batch.summary)).not.toContain(
-        expect.stringContaining("dry run test"),
-      );
+      // Points would do only in a season that counts them, so this plans a change to a member.
+      const department = "dry run test";
+      const plan = await officer(op("members.update"), {
+        members: local.actor!,
+        set_department: department,
+        dry_run: true,
+      });
+      expect(plan).toMatchObject({ dry_run: true, count: 1, rows_changed: 1, tables: ["members"] });
+      const me = await officer(op("members.get"), { member: local.actor! });
+      expect(me).toHaveProperty("name");
+      expect(me).not.toMatchObject({ department });
     } finally {
       await officer.close();
     }

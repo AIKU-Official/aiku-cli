@@ -10,14 +10,14 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 ## 연산
 
-지금 카탈로그에는 연산 59개가 영역별로 있습니다(`packages/core/src/ops/`).
+지금 카탈로그에는 연산 60개가 영역별로 있습니다(`packages/core/src/ops/`).
 
 | 영역            | 연산                                                                                                                                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                           |
 | 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                 |
 | 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                      |
-| 상벌점          | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove`                                                                                                                                                                   |
+| 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                    |
 | 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                    |
 | 사이트          | `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
 | 기록            | `history.list` `history.undo`                                                                                                                                                                                                                   |
@@ -36,7 +36,7 @@ AIKU 운영진과 운영진의 AI 에이전트(Claude, Codex)가 AIKU DB에 닿�
 
 - 루트: 모든 것. 직책과 상관없이 유지됩니다.
 - 회장단(최신 기수 회장·부회장): 루트 지정을 빼고 모든 것.
-- 기술학술부장(최신 기수): 회원 정보를 뺀 모든 것. 개인 기록(상벌점, 출석, 리뷰, 프로필, 계정 연결, 학번, 변경 기록)은 읽지도 고치지도 못하고, 명단·직책·기수는 읽기만 합니다.
+- 기술학술부장(최신 기수): 회원 정보를 뺀 모든 것. 개인 기록(활동 점수, 출석, 리뷰, 프로필, 계정 연결, 학번, 변경 기록)은 읽지도 고치지도 못하고, 명단·직책·기수는 읽기만 합니다.
 - 일반 학회원: 자기 것(`me`)과 공개 사이트에 나오는 것(시즌, 세션, 프로젝트, 아이쿠톤, 모집, 태그, 캘린더)만 읽습니다.
 
 규칙은 aiku-page의 `supabase/migrations/20261221000030_access_levels.sql`(`ops.actor_can`) 한 곳에 있습니다.
@@ -91,6 +91,7 @@ aiku members get --member 홍길동 --generation 8 --json
 aiku points at-risk --season 26-2 --kind 세미나
 aiku points at-risk --help
 aiku points add --generation 7 --points -1 --title "세미나 무단 불참"
+aiku points reset --through 26-2          # 26-2까지 모두의 활동 점수를 0점으로
 aiku attendance set --season 26-2 --kind 세미나 --numbers 3-4 --members 홍길동,김철수 --status 인정결석 --reason 수업
 aiku history undo --batch <id>
 ```

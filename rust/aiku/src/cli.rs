@@ -1161,7 +1161,7 @@ mod tests {
     fn a_plan_shows_its_members_and_rows() {
         let catalog = catalog();
         let plan = json!({
-            "dry_run": true, "rule": "운영진 벌점", "points_each": -1.0, "count": 2,
+            "dry_run": true, "rule": "운영진 감점", "points_each": -1.0, "count": 2,
             "members": [
                 { "id": "m-1", "name": "이찬", "generation": "7기" },
                 { "id": "m-2", "name": "김용주", "generation": "8기" }
@@ -1175,7 +1175,7 @@ mod tests {
         let text = text.join("\n");
         assert!(text.contains("aiku attendance mark"), "{text}");
         assert!(text.contains("미리보기"), "{text}");
-        assert!(text.contains("rule         운영진 벌점"), "{text}");
+        assert!(text.contains("rule         운영진 감점"), "{text}");
         assert!(text.contains("대상 2명"), "{text}");
         assert!(text.contains("이찬(7기), 김용주(8기)"), "{text}");
         assert!(

@@ -64,7 +64,7 @@ fn home_screen_snapshot() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
-    assert!(text.contains("명령 17개 · 실행할 수 있는 명령 15개"));
+    assert!(text.contains("명령 18개 · 실행할 수 있는 명령 16개"));
     assert!(
         text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
         "{text}"
@@ -150,7 +150,7 @@ fn the_command_line_reads_like_the_shell() {
 #[test]
 fn search_filters_the_menu() {
     let mut app = app(None);
-    app.set_search("상벌점");
+    app.set_search("활동 점수");
     let text = screen(&mut app, 110, 36);
     assert!(text.contains("summary"), "{text}");
     assert!(!text.contains("roster"), "{text}");

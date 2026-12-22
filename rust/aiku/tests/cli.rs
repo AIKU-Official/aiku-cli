@@ -438,6 +438,43 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
 }
 
 #[test]
+fn points_reset_needs_a_season_and_shows_how_many_members_it_reaches() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    let output = env.run(&["points", "reset"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--through"), "{}", stderr(&output));
+
+    let args = ["points", "reset", "--through", "26-2"];
+    let output = env.run(&args);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+    let err = stderr(&output);
+    // No list of names here, only how many.
+    let count = err
+        .lines()
+        .find(|line| line.trim_start().starts_with("count"));
+    assert!(count.is_some_and(|line| line.contains("25")), "{err}");
+    assert!(err.contains("바뀔 행 9개"), "{err}");
+    assert_eq!(
+        mock.state().calls,
+        [(
+            "points.reset".to_string(),
+            json!({ "through": "26-2", "dry_run": true })
+        )]
+    );
+
+    let output = env.run(&["points", "reset", "--through", "26-2", "--yes"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("되돌리려면: aiku history undo --batch"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(mock.state().calls[1].1, json!({ "through": "26-2" }));
+    mock.stop();
+}
+
+#[test]
 fn logout_revokes_and_deletes_the_file() {
     let mock = Mock::start(Options::default());
     let env = Env::signed_in(&mock);

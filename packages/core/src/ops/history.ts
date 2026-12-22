@@ -29,6 +29,6 @@ export const historyOps = [
       dry_run: dryRun,
     }),
     rpc: rpc("history_undo"),
-    examples: ["방금 준 벌점 되돌려", "마지막 변경 취소해줘"],
+    examples: ["방금 준 감점 되돌려", "마지막 변경 취소해줘"],
   }),
 ] as const;

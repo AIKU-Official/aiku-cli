@@ -7,7 +7,7 @@ export const attendanceOps = [
   defineOp({
     name: "attendance.get",
     summary:
-      "한 회원의 상벌점 기간 출결을 보거나(member), 한 일정의 전원 출결을 봅니다(session id, 또는 season·kind·number).",
+      "한 회원의 활동 점수 기간 출결을 보거나(member), 한 일정의 전원 출결을 봅니다(session id, 또는 season·kind·number).",
     capability: "attendance:read",
     risk: "read",
     input: z.object({

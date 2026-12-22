@@ -430,7 +430,7 @@ fn run_op(
                 .map(|name| json!({ "id": "00000000-0000-4000-8000-00000000000f", "name": name, "generation": "7기" }))
                 .collect();
             let mut result = json!({
-                "rule": "운영진 벌점", "title": args["title"], "points_each": args["points"],
+                "rule": "운영진 감점", "title": args["title"], "points_each": args["points"],
                 "count": members.len(), "members": members,
                 "rows_changed": members.len() + 1, "tables": ["point_event_members", "point_events"]
             });
@@ -439,6 +439,18 @@ fn run_op(
             } else {
                 result["dry_run"] = json!(false);
                 result["batch"] = json!("00000000-0000-4000-8000-0000000bbbbb");
+            }
+            result
+        }
+        "points.reset" => {
+            let mut result = json!({
+                "through": args["through"], "seasons": ["26-여름", "26-2"], "count": 25,
+                "events_removed": 3, "note": "출결과 우수 프로젝트 기록은 그대로 있습니다.",
+                "rows_changed": 9, "tables": ["point_event_members", "point_events", "seasons"],
+                "dry_run": args["dry_run"] == true
+            });
+            if args["dry_run"] != true {
+                result["batch"] = json!("00000000-0000-4000-8000-0000000ccccc");
             }
             result
         }

@@ -18,7 +18,9 @@ describe("catalog", () => {
 
   it("has the writes of points and history", () => {
     const writes = catalog.filter((op) => op.risk !== "read").map((op) => op.name);
-    expect(writes).toEqual(expect.arrayContaining(["points.add", "points.remove", "history.undo"]));
+    expect(writes).toEqual(
+      expect.arrayContaining(["points.add", "points.remove", "points.reset", "history.undo"]),
+    );
   });
 
   it("names each database function after its tool", () => {
@@ -76,6 +78,13 @@ describe("catalog", () => {
     expect(Object.keys(remove.input.shape).sort()).toEqual(
       ["event", "members", "generation", "grade", "include_ob", "all", "dry_run"].sort(),
     );
+    const reset = catalog.find((op) => op.name === "points.reset")!;
+    expect(reset.input.parse({ through: "26-2", dry_run: true })).toEqual({
+      through: "26-2",
+      dry_run: true,
+    });
+    // The season is never guessed.
+    expect(reset.input.safeParse({}).success).toBe(false);
     const undo = catalog.find((op) => op.name === "history.undo")!;
     expect(Object.keys(undo.input.shape).sort()).toEqual(["batch", "dry_run"]);
   });

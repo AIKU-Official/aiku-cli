@@ -130,6 +130,7 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       points_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      points_reset: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_rules: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_summary: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       position_titles: { Args: never; Returns: string[] }

@@ -70,7 +70,7 @@ const projectFields = {
     .nullable()
     .optional()
     .describe(
-      "우수 프로젝트 등수 1, 2, 3. null이면 등수를 지웁니다. 등수는 참여자의 상벌점이 되어 상벌점 권한(회장단)이 필요합니다.",
+      "우수 프로젝트 등수 1, 2, 3. null이면 등수를 지웁니다. 등수는 참여자의 활동 점수가 되어 활동 점수 권한(회장단)이 필요합니다.",
     ),
   leaders: list(
     "리더: 참여자 중 이끄는 사람의 이름 목록. 주면 정확히 이 사람들만 리더가 됩니다.",
@@ -255,7 +255,7 @@ export const contentWriteOps = [
         .string()
         .min(1)
         .optional()
-        .describe("옮길 시즌. 등수가 있는 프로젝트를 옮기려면 상벌점 권한이 필요합니다."),
+        .describe("옮길 시즌. 등수가 있는 프로젝트를 옮기려면 활동 점수 권한이 필요합니다."),
       title: z.string().min(1).optional().describe("새 제목."),
       ...projectFields,
       members: list(
@@ -282,7 +282,7 @@ export const contentWriteOps = [
   defineOp({
     name: "projects.remove",
     summary:
-      "프로젝트를 참여자, 태그 연결과 함께 지웁니다. 발표자료나 사진이 있으면 force가, 등수가 있으면 상벌점 권한(회장단)이 필요합니다.",
+      "프로젝트를 참여자, 태그 연결과 함께 지웁니다. 발표자료나 사진이 있으면 force가, 등수가 있으면 활동 점수 권한(회장단)이 필요합니다.",
     capability: "projects:write",
     risk: "low",
     input: z.object({

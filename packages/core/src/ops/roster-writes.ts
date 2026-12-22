@@ -97,7 +97,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.remove",
     summary:
-      "탈회한 회원을 명단에서 지웁니다. 이름이나 id로만 고르고 조건으로는 지우지 않습니다. 계정·프로필·직책·출결·상벌점이 함께 지워지고 프로젝트·발표·리뷰에는 이름만 남으니, 먼저 dry_run으로 무엇이 함께 지워지는지 보여 주세요.",
+      "탈회한 회원을 명단에서 지웁니다. 이름이나 id로만 고르고 조건으로는 지우지 않습니다. 계정·프로필·직책·출결·활동 점수가 함께 지워지고 프로젝트·발표·리뷰에는 이름만 남으니, 먼저 dry_run으로 무엇이 함께 지워지는지 보여 주세요.",
     capability: "members:write",
     risk: "low",
     input: z.object({
