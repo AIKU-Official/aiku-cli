@@ -20,7 +20,7 @@ export function connectAgent({ local, as }: GlobalOptions): Runner {
   if (!local) {
     throw new OpError(
       "OPS_UNAVAILABLE",
-      "운영 데이터베이스 연결은 아직 없습니다. 로컬 Supabase 스택에는 --local을 붙이세요.",
+      "운영 데이터베이스 연결을 지원하지 않습니다. 로컬 Supabase 스택은 --local로 연결합니다.",
     );
   }
   const env = readAgentEnv(process.cwd());
@@ -34,7 +34,7 @@ export function connectAgent({ local, as }: GlobalOptions): Runner {
   if (!actor) {
     throw new OpError(
       "OPS_INVALID_ARGS",
-      "누구의 권한으로 실행할지 --as <회원 id>나 AIKU_ACTOR로 알려 주세요.",
+      "실행 주체를 --as <member-id> 또는 AIKU_ACTOR로 지정해야 합니다.",
     );
   }
   return createPostgresRunner({ url: env.url, actor });
@@ -79,10 +79,7 @@ function addOperation(parent: Command, op: Op, options: Required<ProgramOptions>
     attributes.set(option.attributeName(), field.key);
   }
   if (op.examples?.length) {
-    command.addHelpText(
-      "after",
-      `\n이런 요청에 씁니다:\n${op.examples.map((e) => `  - ${e}`).join("\n")}`,
-    );
+    command.addHelpText("after", `\n사용 예시:\n${op.examples.map((e) => `  ${e}`).join("\n")}`);
   }
 
   command.action(async (_values: unknown, self: Command) => {
@@ -115,8 +112,8 @@ export function createProgram({
     .description("AIKU 운영 연산을 터미널에서 실행합니다.")
     .version(`aiku ${packageJson.version} (core ${CORE_VERSION})`, "-v, --version")
     .option("--local", "로컬 Supabase 스택에 연결합니다 (.env.agent.local의 AIKU_AGENT_DB_URL).")
-    .option("--as <member-id>", "누구의 권한으로 실행할지, 회원 id로. 기본은 AIKU_ACTOR.")
-    .option("--json", "답을 JSON 한 줄로 출력합니다.")
+    .option("--as <member-id>", "실행 주체의 회원 id. 기본값 AIKU_ACTOR.")
+    .option("--json", "결과를 한 줄의 JSON으로 출력합니다.")
     .showHelpAfterError();
 
   const areas = new Map<string, Command>();

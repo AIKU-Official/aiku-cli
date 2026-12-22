@@ -7,18 +7,22 @@ export const attendanceOps = [
   defineOp({
     name: "attendance.get",
     summary:
-      "한 회원의 활동 점수 기간 출결을 보거나(member), 한 일정의 전원 출결을 봅니다(session id, 또는 season·kind·number).",
+      "회원 한 명의 활동 점수 집계 기간 출결(member) 또는 일정 하나의 전체 출결(session, 또는 season, kind, number)을 조회합니다.",
     capability: "attendance:read",
     risk: "read",
     input: z.object({
       member: member.optional(),
       generation,
-      session: z.uuid().optional().describe("일정 id. sessions_list에서 얻습니다."),
+      session: z.uuid().optional().describe("일정 id. sessions_list로 조회합니다."),
       season,
       kind,
       number,
     }),
     rpc: rpc("attendance_get"),
-    examples: ["홍길동 이번 학기 출결", "26-2 세미나 12회 결석자"],
+    examples: [
+      'aiku attendance get --member "홍길동"',
+      "aiku attendance get --season 26-2 --kind seminar --number 12",
+    ],
+    requests: ["홍길동 이번 학기 출결", "26-2 세미나 12회 결석자"],
   }),
 ] as const;

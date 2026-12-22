@@ -30,7 +30,7 @@ fn signed_in() -> Result<(Option<Catalog>, Option<Executor>), Failure> {
             let executor: Executor = Arc::new(move |name, args| {
                 let mut session = shared
                     .lock()
-                    .map_err(|_| Failure::new(code::LOCAL, "로그인 정보를 읽지 못했습니다."))?;
+                    .map_err(|_| Failure::new(code::LOCAL, "자격 증명을 읽을 수 없습니다."))?;
                 session.call(name, args)
             });
             Ok((Some(loaded.catalog), Some(executor)))

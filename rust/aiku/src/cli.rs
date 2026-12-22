@@ -30,7 +30,7 @@ fn help_arg() -> Arg {
         .long("help")
         .action(ArgAction::Help)
         .global(true)
-        .help("도움말을 봅니다")
+        .help("도움말을 출력합니다")
 }
 
 fn base(name: impl Into<clap::builder::Str>) -> Command {
@@ -40,7 +40,7 @@ fn base(name: impl Into<clap::builder::Str>) -> Command {
         .disable_version_flag(true)
         .disable_help_subcommand(true)
         .subcommand_help_heading("명령")
-        .subcommand_value_name("명령")
+        .subcommand_value_name("command")
         .next_help_heading("옵션")
 }
 
@@ -49,24 +49,24 @@ pub fn build(catalog: Option<&Catalog>) -> Command {
     let mut root = base("aiku")
         .version(env!("CARGO_PKG_VERSION"))
         .about(format!(
-            "AIKU Command Line Interface {}: aiku.kr에 로그인한 회원이 AIKU DB의 연산을 실행합니다.\n아무것도 붙이지 않고 `aiku`만 치면 명령 화면이 열립니다.",
+            "AIKU Command Line Interface {}: aiku.kr에 로그인한 회원이 AIKU DB의 연산을 실행합니다.\n인자 없이 `aiku`를 실행하면 전체 화면 인터페이스가 열립니다.",
             env!("CARGO_PKG_VERSION")
         ))
-        .override_usage("aiku [옵션] [명령]")
+        .override_usage("aiku [options] [command]")
         .arg(help_arg())
         .arg(
             Arg::new("version")
                 .short('V')
                 .long("version")
                 .action(ArgAction::Version)
-                .help("버전을 봅니다"),
+                .help("버전을 출력합니다"),
         )
         .arg(
             Arg::new("json")
                 .long("json")
                 .action(ArgAction::SetTrue)
                 .global(true)
-                .help("답을 JSON으로 냅니다 (오류는 {\"error\":{\"code\",\"detail\"}})"),
+                .help("결과를 JSON으로 출력합니다 (오류: {\"error\":{\"code\",\"detail\"}})"),
         )
         .arg(
             Arg::new("yes")
@@ -74,37 +74,37 @@ pub fn build(catalog: Option<&Catalog>) -> Command {
                 .long("yes")
                 .action(ArgAction::SetTrue)
                 .global(true)
-                .help("쓰기 연산을 묻지 않고 실행합니다"),
+                .help("쓰기 연산의 확인 절차를 생략합니다"),
         )
         .subcommand(
             base("login")
-                .about("aiku.kr에 로그인합니다. 브라우저에서 연결을 허용하면 됩니다")
-                .override_usage("aiku login [옵션]")
+                .about("aiku.kr에 로그인합니다. 브라우저에서 연결을 승인합니다")
+                .override_usage("aiku login [options]")
                 .arg(
                     Arg::new("no-browser")
                         .long("no-browser")
                         .action(ArgAction::SetTrue)
-                        .help("브라우저를 열지 않고 주소만 보여 줍니다"),
+                        .help("브라우저를 열지 않고 인증 주소만 출력합니다"),
                 ),
         )
         .subcommand(
             base("logout")
-                .about("로그아웃하고 이 컴퓨터에 저장된 로그인을 지웁니다")
+                .about("토큰을 폐기하고 로컬 자격 증명을 삭제합니다")
                 .override_usage("aiku logout"),
         )
         .subcommand(
             base("whoami")
-                .about("로그인한 회원과 권한 단계를 봅니다")
-                .override_usage("aiku whoami [옵션]"),
+                .about("로그인한 회원과 권한 단계를 조회합니다")
+                .override_usage("aiku whoami [options]"),
         )
         .subcommand(
             base("completions")
-                .about("셸 자동 완성 스크립트를 냅니다 (bash, zsh, fish, powershell, elvish)")
-                .override_usage("aiku completions <셸>")
+                .about("셸 자동 완성 스크립트를 출력합니다 (bash, zsh, fish, powershell, elvish)")
+                .override_usage("aiku completions <shell>")
                 .arg(
                     Arg::new("shell")
                         .required(true)
-                        .value_name("셸")
+                        .value_name("shell")
                         .value_parser(clap::value_parser!(clap_complete::Shell))
                         .help("셸 이름"),
                 ),
@@ -112,17 +112,17 @@ pub fn build(catalog: Option<&Catalog>) -> Command {
 
     match catalog {
         None => {
-            root = root.after_help(
-                "\n로그인하면 쓸 수 있는 명령이 여기에 더 나옵니다. `aiku login`으로 시작하세요.",
-            );
+            root = root
+                .after_help("\n로그인 후 사용 가능한 명령이 추가로 표시됩니다. 로그인: aiku login");
         }
         Some(catalog) => {
             let hidden = catalog.operations.len() - catalog.allowed_count();
-            let mut note = String::from(
-                "\n명령마다 `--help`로 인자를 볼 수 있습니다. 예: aiku members find --help",
-            );
+            let mut note =
+                String::from("\n명령별 인자는 `--help`로 확인합니다. 예: aiku members find --help");
             if hidden > 0 {
-                note.push_str(&format!("\n권한이 없는 명령 {hidden}개는 숨겼습니다."));
+                note.push_str(&format!(
+                    "\n권한이 없는 명령 {hidden}개는 표시하지 않습니다."
+                ));
             }
             root = root.after_help(note);
             for node in tree(catalog) {
@@ -203,7 +203,7 @@ fn node_command(node: &Node, catalog: &Catalog, parents: &[&str]) -> Command {
             let actions: Vec<&str> = node.children.iter().map(|c| c.word.as_str()).collect();
             cmd = cmd
                 .about(actions.join(" · "))
-                .override_usage(format!("{words} <명령>"))
+                .override_usage(format!("{words} <command>"))
                 .subcommand_required(true)
                 .arg_required_else_help(true);
         }
@@ -226,14 +226,14 @@ fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
         after.push(catalog::HIGH_RISK_NOTE.into());
     }
     if !op.examples.is_empty() {
-        after.push("\n이럴 때 씁니다:".into());
+        after.push("\n사용 예시:".into());
         for example in &op.examples {
-            after.push(format!("  “{example}”"));
+            after.push(format!("  {example}"));
         }
     }
     let mut cmd = cmd
         .about(op.summary.clone())
-        .override_usage(format!("{words} [옵션]"))
+        .override_usage(format!("{words} [options]"))
         .after_help(after.join("\n"));
     let has_required = fields.iter().any(|f| f.required);
     for field in &fields {
@@ -242,8 +242,8 @@ fn op_command(cmd: Command, op: &Operation, words: &str) -> Command {
     cmd.arg(
         Arg::new(INPUT_JSON)
             .long(INPUT_JSON)
-            .value_name("JSON")
-            .help("인자 전체를 JSON 객체로 줍니다. 따로 준 옵션이 우선합니다"),
+            .value_name("json")
+            .help("전체 인자를 JSON 객체로 전달합니다. 개별 옵션이 우선합니다"),
     )
 }
 
@@ -259,16 +259,19 @@ pub fn flag_of(field: &Field) -> String {
 fn field_arg(field: &Field, has_required: bool) -> Arg {
     let mut help = field.description.clone().unwrap_or_default();
     if let Some(default) = &field.default {
-        help.push_str(&format!(" 기본: {default}"));
+        help.push_str(&format!(" 기본값: {default}."));
     }
     if field.is_file() {
         help.push_str(if field.is_array() {
-            " 이 컴퓨터의 파일 경로. 여러 개는 이어 씁니다(예: a.pdf b.pdf)."
+            " 로컬 파일 경로. 복수 파일은 공백으로 구분합니다(예: a.pdf b.pdf)."
         } else {
-            " 이 컴퓨터의 파일 경로."
+            " 로컬 파일 경로."
         });
         if !field.is_array() && field.nullable {
-            help.push_str(&format!(" {}이면 지금 파일을 뺍니다.", upload::CLEAR));
+            help.push_str(&format!(
+                " {}을 지정하면 기존 파일을 제거합니다.",
+                upload::CLEAR
+            ));
         }
     }
     if field.required {
@@ -303,7 +306,7 @@ fn field_arg(field: &Field, has_required: bool) -> Arg {
         arg = arg.allow_negative_numbers(true);
     }
     if field.is_array() {
-        // Repeated (`--members 이찬 --members 김용주`) or split on commas ("이찬, 김용주").
+        // Repeated (`--members 홍길동 --members 김철수`) or split on commas ("홍길동, 김철수").
         arg = arg.action(ArgAction::Append);
     }
     if field.required {
@@ -324,7 +327,7 @@ pub fn args_from(matches: &ArgMatches, op: &Operation) -> Result<Value, Failure>
             Ok(Value::Object(map)) => map,
             _ => return Err(Failure::new(
                 code::USAGE,
-                "--input-json에는 JSON 객체를 주세요. 예: --input-json '{\"member\":\"홍길동\"}'",
+                "--input-json의 값은 JSON 객체여야 합니다. 예: --input-json '{\"member\":\"홍길동\"}'",
             )),
         },
     };
@@ -481,7 +484,7 @@ fn run_inner(args: &[OsString], json: bool) -> Result<i32, Failure> {
                 .ok_or_else(|| {
                     Failure::new(
                         code::USAGE,
-                        format!("모르는 명령입니다: {}", words.join(" ")),
+                        format!("존재하지 않는 명령입니다: {}", words.join(" ")),
                     )
                 })?;
             let args = args_from(leaf, op)?;
@@ -530,34 +533,34 @@ pub fn usage_failure(err: &clap::Error) -> Failure {
     let value = context(ContextKind::InvalidValue).unwrap_or_default();
     let suggestion = context(ContextKind::SuggestedSubcommand)
         .or_else(|| context(ContextKind::SuggestedArg))
-        .map(|s| format!(" 혹시 `{s}`인가요?"))
+        .map(|s| format!(" 유사한 이름: `{s}`."))
         .unwrap_or_default();
     let detail = match err.kind() {
-        ErrorKind::MissingRequiredArgument => format!("꼭 줘야 하는 값이 빠졌습니다: {arg}"),
+        ErrorKind::MissingRequiredArgument => format!("필수 인자가 누락되었습니다: {arg}"),
         ErrorKind::InvalidValue => {
             let valid = context(ContextKind::ValidValue)
-                .map(|v| format!(" 쓸 수 있는 값: {v}"))
+                .map(|v| format!(" 허용되는 값: {v}."))
                 .unwrap_or_default();
             if value.is_empty() {
-                format!("{arg}에 값을 주세요.{valid}")
+                format!("{arg}의 값이 누락되었습니다.{valid}")
             } else {
-                format!("{arg}에 '{value}'는 쓸 수 없습니다.{valid}")
+                format!("{arg}에 허용되지 않는 값입니다: '{value}'.{valid}")
             }
         }
         ErrorKind::ValueValidation => {
             let why = std::error::Error::source(err)
                 .map(|e| e.to_string())
                 .unwrap_or_default();
-            format!("{arg}의 값 '{value}'가 맞지 않습니다: {why}")
+            format!("{arg}의 값이 유효하지 않습니다: '{value}'. {why}.")
         }
-        ErrorKind::UnknownArgument => format!("모르는 옵션입니다: {arg}.{suggestion}"),
-        ErrorKind::InvalidSubcommand => format!("모르는 명령입니다: {value}.{suggestion}"),
+        ErrorKind::UnknownArgument => format!("존재하지 않는 옵션입니다: {arg}.{suggestion}"),
+        ErrorKind::InvalidSubcommand => format!("존재하지 않는 명령입니다: {value}.{suggestion}"),
         ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
-            "명령을 하나 더 붙여 주세요.".to_string()
+            "하위 명령을 지정해야 합니다.".to_string()
         }
-        ErrorKind::ArgumentConflict => format!("함께 쓸 수 없는 옵션입니다: {arg}"),
+        ErrorKind::ArgumentConflict => format!("함께 사용할 수 없는 옵션입니다: {arg}."),
         ErrorKind::TooManyValues | ErrorKind::WrongNumberOfValues => {
-            format!("값이 너무 많거나 적습니다: {arg}")
+            format!("값의 개수가 유효하지 않습니다: {arg}.")
         }
         _ => {
             let rendered = err.render().to_string();
@@ -566,12 +569,12 @@ pub fn usage_failure(err: &clap::Error) -> Failure {
                 .next()
                 .unwrap_or("")
                 .trim_start_matches("error: ");
-            format!("명령을 읽지 못했습니다: {first}")
+            format!("명령을 해석할 수 없습니다: {first}.")
         }
     };
     Failure::new(
         code::USAGE,
-        format!("{} 사용법은 `--help`로 보세요.", detail.trim_end()),
+        format!("{} 사용법은 `--help`로 확인합니다.", detail.trim_end()),
     )
 }
 
@@ -596,7 +599,7 @@ fn logout(globals: &Globals) -> Result<i32, Failure> {
         LoggedOut::Done => ("signed_out", "로그아웃했습니다."),
         LoggedOut::DoneOffline => (
             "signed_out_offline",
-            "이 컴퓨터에서 로그아웃했습니다. 서버에는 알리지 못했지만 토큰은 지웠습니다.",
+            "로컬 자격 증명을 삭제했습니다. 서버에 연결할 수 없어 토큰 폐기는 확인되지 않았습니다.",
         ),
     };
     if globals.json {
@@ -638,7 +641,7 @@ fn whoami(mut session: Session, globals: &Globals) -> Result<i32, Failure> {
     term::print_lines(&render::render(&value, term::width()));
     if !loaded.checked {
         term::print_lines(&[vec![Seg {
-            text: "(서버에 닿지 않아 저장된 정보를 보여 줍니다)".into(),
+            text: "(서버에 연결할 수 없어 저장된 정보를 표시합니다)".into(),
             tone: Tone::Muted,
         }]]);
     }
@@ -664,7 +667,7 @@ pub fn preview_lines(op: &Operation, args: &Value) -> Vec<render::Line> {
         }]);
     }
     lines.push(vec![Seg {
-        text: "보낼 내용".into(),
+        text: "요청 인자".into(),
         tone: Tone::Muted,
     }]);
     match args.as_object() {
@@ -734,7 +737,7 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
             },
         ],
         vec![Seg {
-            text: "미리보기 (아직 저장하지 않았습니다)".into(),
+            text: "미리보기 (저장되지 않음)".into(),
             tone: Tone::Muted,
         }],
     ];
@@ -784,7 +787,7 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
     if let Some(uploads) = map.get("uploads").and_then(Value::as_array) {
         lines.push(vec![
             Seg {
-                text: "  올릴 파일 ".into(),
+                text: "  업로드 파일 ".into(),
                 tone: Tone::Key,
             },
             Seg {
@@ -815,7 +818,7 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
             .unwrap_or_default();
         let mut line = vec![
             Seg {
-                text: "  바뀔 행 ".into(),
+                text: "  변경 행 ".into(),
                 tone: Tone::Key,
             },
             Seg {
@@ -855,17 +858,17 @@ pub fn undo_hint(result: &Value) -> Option<String> {
         return None;
     }
     let batch = result.get("batch").and_then(Value::as_str)?;
-    Some(format!("되돌리려면: aiku history undo --batch {batch}"))
+    Some(format!("되돌리기: aiku history undo --batch {batch}"))
 }
 
 fn refuse_without_yes() -> Result<(), Failure> {
     if !term::stdin_is_tty() {
         return Err(Failure::new(
             code::CONFIRM_REQUIRED,
-            "쓰기 연산은 확인이 필요합니다. 확인 없이 실행하려면 --yes를 붙이세요.",
+            "쓰기 연산은 확인이 필요합니다. 비대화형 환경에서는 --yes를 지정해야 합니다.",
         ));
     }
-    if !term::confirm("실행할까요?") {
+    if !term::confirm("실행하시겠습니까?") {
         return Err(Failure::new(code::CANCELLED, "실행하지 않았습니다."));
     }
     Ok(())
@@ -920,7 +923,7 @@ fn run_with_uploads(
     if !has_dry_run(op) {
         return Err(Failure::new(
             code::USAGE,
-            "이 명령은 미리보기(dry_run)를 받지 않아 파일을 올릴 수 없습니다.",
+            "미리보기(dry_run)를 지원하지 않는 명령은 파일을 업로드할 수 없습니다.",
         ));
     }
     let preview = dry(&args);
@@ -966,7 +969,7 @@ fn print_result(result: &Value, globals: &Globals) {
 /// them (the progress of an upload needs the terminal), the shell does.
 pub fn uploads_note(op: &Operation) -> String {
     format!(
-        "파일을 올리는 명령은 이 화면에서 실행하지 않습니다. 터미널에서 aiku {} …로 실행하세요.",
+        "파일 업로드 연산은 이 화면에서 지원하지 않습니다. 터미널에서 실행합니다: aiku {}",
         op.words()
     )
 }
@@ -1002,7 +1005,7 @@ mod tests {
                     "name": "attendance.set", "command": ["attendance", "set"], "summary": "출결을 고칩니다.",
                     "risk": "low", "allowed": true,
                     "input": { "type": "object", "properties": {
-                        "status": { "type": "string", "enum": ["출석", "결석"] },
+                        "status": { "type": "string", "enum": ["present", "absent"] },
                         "tags": { "type": "array", "items": { "type": "string" } },
                         "excused": { "type": "boolean" }
                     }, "required": ["status"] }
@@ -1066,7 +1069,7 @@ mod tests {
             "attendance",
             "set",
             "--status",
-            "출석",
+            "present",
             "--tags",
             "a",
             "--tags",
@@ -1078,11 +1081,11 @@ mod tests {
         let args = args_from(leaf, &catalog.operations[1]).unwrap();
         assert_eq!(
             args,
-            json!({ "status": "출석", "tags": ["a", "b"], "excused": true })
+            json!({ "status": "present", "tags": ["a", "b"], "excused": true })
         );
-        let err = parse(&["aiku", "attendance", "set", "--status", "지각"]).unwrap_err();
+        let err = parse(&["aiku", "attendance", "set", "--status", "late"]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidValue);
-        assert!(usage_failure(&err).detail.contains("출석"));
+        assert!(usage_failure(&err).detail.contains("present, absent"));
     }
 
     #[test]
@@ -1142,7 +1145,7 @@ mod tests {
             "attendance",
             "mark",
             "--members",
-            "이찬, 김용주",
+            "홍길동, 김철수",
             "--members",
             "박민수",
             "--points",
@@ -1159,7 +1162,7 @@ mod tests {
         assert!(!has_dry_run(&catalog.operations[1]));
         assert_eq!(
             args_from(leaf, op).unwrap(),
-            json!({ "members": ["이찬", "김용주", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
+            json!({ "members": ["홍길동", "김철수", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
         );
     }
 
@@ -1169,8 +1172,8 @@ mod tests {
         let plan = json!({
             "dry_run": true, "rule": "운영진 감점", "points_each": -1.0, "count": 2,
             "members": [
-                { "id": "m-1", "name": "이찬", "generation": "7기" },
-                { "id": "m-2", "name": "김용주", "generation": "8기" }
+                { "id": "m-1", "name": "홍길동", "generation": "7기" },
+                { "id": "m-2", "name": "김철수", "generation": "8기" }
             ],
             "rows_changed": 3, "tables": ["point_event_members", "point_events"]
         });
@@ -1183,9 +1186,9 @@ mod tests {
         assert!(text.contains("미리보기"), "{text}");
         assert!(text.contains("rule         운영진 감점"), "{text}");
         assert!(text.contains("대상 2명"), "{text}");
-        assert!(text.contains("이찬(7기), 김용주(8기)"), "{text}");
+        assert!(text.contains("홍길동(7기), 김철수(8기)"), "{text}");
         assert!(
-            text.contains("바뀔 행 3개 (point_event_members, point_events)"),
+            text.contains("변경 행 3개 (point_event_members, point_events)"),
             "{text}"
         );
         assert!(!text.contains("count"), "the members say how many: {text}");
@@ -1203,7 +1206,7 @@ mod tests {
     fn a_kept_write_says_how_to_undo_it() {
         assert_eq!(
             undo_hint(&json!({ "dry_run": false, "batch": "b-1" })).as_deref(),
-            Some("되돌리려면: aiku history undo --batch b-1")
+            Some("되돌리기: aiku history undo --batch b-1")
         );
         assert_eq!(undo_hint(&json!({ "dry_run": true })), None);
         assert_eq!(undo_hint(&json!({ "updated": 1 })), None);

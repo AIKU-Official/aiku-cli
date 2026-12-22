@@ -23,7 +23,7 @@ impl Session {
             return Err(Failure::new(
                 code::UNAUTHENTICATED,
                 format!(
-                    "저장된 로그인은 {}용입니다. {base}에 쓰려면 `aiku login`으로 다시 로그인하세요.",
+                    "저장된 자격 증명은 {}용입니다. {base}에 연결하려면 `aiku login`으로 재인증하세요.",
                     creds.base_url
                 ),
             ));

@@ -123,7 +123,7 @@ impl Api {
             return Err(Failure::new(
                 code::LOGIN_FAILED,
                 format!(
-                    "로그인을 시작하지 못했습니다 (HTTP {}, {error}).",
+                    "로그인을 시작할 수 없습니다 (HTTP {}, {error}).",
                     status.as_u16()
                 ),
             ));
@@ -131,7 +131,7 @@ impl Api {
         serde_json::from_value(body).map_err(|err| {
             Failure::new(
                 code::NETWORK,
-                format!("로그인 시작 응답을 읽지 못했습니다: {err}"),
+                format!("로그인 응답을 해석할 수 없습니다: {err}"),
             )
         })
     }
@@ -148,7 +148,10 @@ impl Api {
         let body = read_json(response)?;
         if status.is_success() {
             let tokens: Tokens = serde_json::from_value(body).map_err(|err| {
-                Failure::new(code::NETWORK, format!("토큰 응답을 읽지 못했습니다: {err}"))
+                Failure::new(
+                    code::NETWORK,
+                    format!("토큰 응답을 해석할 수 없습니다: {err}"),
+                )
             })?;
             return Ok(TokenAnswer::Tokens(tokens));
         }
@@ -259,7 +262,7 @@ fn read_json(response: Response) -> Result<Value, Failure> {
     serde_json::from_str(&text).map_err(|_| {
         Failure::new(
             code::NETWORK,
-            format!("서버가 JSON이 아닌 답을 보냈습니다 (HTTP {status})."),
+            format!("서버가 JSON이 아닌 응답을 반환했습니다 (HTTP {status})."),
         )
     })
 }

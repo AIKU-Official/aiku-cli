@@ -45,7 +45,7 @@ describe("toOpError", () => {
   it("explains an undo refused because a later change touched the same rows", () => {
     const error = toOpError({ message: "ADMIN_REVERT_STALE: point_events", code: "40001" });
     expect(error.code).toBe("OPS_INVALID_ARGS");
-    expect(error.message).toMatch(/나중 변경/);
+    expect(error.message).toMatch(/최근 변경부터/);
     expect(error.message).not.toContain("point_events");
   });
 });

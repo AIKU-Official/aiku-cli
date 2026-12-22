@@ -1,6 +1,95 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { catalog } from "./index";
+import { catalog, type Op } from "./index";
+
+const WORD = /^[a-z0-9_-]+$/;
+const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
+const ID = "00000000-0000-4000-8000-0000000000b1";
+
+/** Every key and every enum or const value in a JSON Schema. */
+function schemaWords(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(schemaWords);
+  if (typeof node !== "object" || node === null) return [];
+  return Object.entries(node).flatMap(([key, value]) => {
+    if (key === "properties") {
+      return [
+        ...Object.keys(value as object),
+        ...Object.values(value as object).flatMap(schemaWords),
+      ];
+    }
+    // "" is what clears a field, not a value anyone picks.
+    if (key === "enum") return (value as unknown[]).filter((v) => v !== "").map(String);
+    if (key === "const") return value === "" ? [] : [String(value)];
+    return schemaWords(value);
+  });
+}
+
+/** An example's arguments, read as the CLI reads them. */
+function exampleArgs(op: Op, example: string): Record<string, unknown> {
+  const words = [...example.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!);
+  expect(words.slice(0, op.command.length + 1), example).toEqual(["aiku", ...op.command]);
+  const args: Record<string, unknown> = {};
+  const rest = words.slice(op.command.length + 1);
+  while (rest.length) {
+    const flag = rest.shift()!;
+    expect(flag, example).toMatch(/^--[a-z-]+$/);
+    const key = flag.slice(2).replaceAll("-", "_");
+    const values: string[] = [];
+    while (rest.length && !rest[0]!.startsWith("--")) values.push(rest.shift()!);
+    const upload = op.uploads?.find((one) => one.arg === key);
+    if (upload) {
+      const items = values.map((name) => ({ name, bytes: 1 }));
+      args[key] = upload.many ? items : items[0];
+      continue;
+    }
+    expect(values.length, `${example}: ${flag}`).toBeLessThan(2);
+    const raw = values[0];
+    const schema = (op.input.shape as Record<string, z.ZodType>)[key];
+    expect(schema, `${example}: ${flag}`).toBeDefined();
+    const typed = raw === undefined ? [true] : [raw, Number(raw)];
+    args[key] = typed.find((value) => schema!.safeParse(value).success) ?? raw;
+  }
+  return args;
+}
+
+describe("the words of a command", () => {
+  it("are lowercase English: names, arguments and the values to pick from", () => {
+    for (const op of catalog) {
+      for (const word of [...op.command, op.toolName, ...schemaWords(z.toJSONSchema(op.input))]) {
+        expect(word, op.name).toMatch(WORD);
+      }
+    }
+  });
+
+  it("have examples that run as they are, with Korean only in quoted text", () => {
+    for (const op of catalog) {
+      expect(op.examples?.length, op.name).toBeGreaterThan(0);
+      for (const example of op.examples!) {
+        const bare = example.replace(/"[^"]*"/g, '""');
+        expect(bare, op.name).not.toMatch(HANGUL);
+        expect(bare, op.name).not.toMatch(/[A-Z]/);
+        const parsed = op.input.safeParse(exampleArgs(op, example.replace(/<[a-z]+-id>/g, ID)));
+        expect(parsed.error?.issues, example).toBeUndefined();
+      }
+    }
+  });
+
+  it("take a standing value by its code only", () => {
+    const input = (name: string) => catalog.find((op) => op.name === name)!.input;
+    const mark = { session: ID, all: true };
+    expect(input("attendance.set").safeParse({ ...mark, status: "excused_late" }).success).toBe(
+      true,
+    );
+    expect(input("attendance.set").safeParse({ ...mark, status: "결석" }).success).toBe(false);
+    expect(input("members.roster").safeParse({ grade: "senior" }).success).toBe(true);
+    expect(input("members.roster").safeParse({ grade: "시니어" }).success).toBe(false);
+    const seat = { member: "홍길동" };
+    expect(input("positions.set").safeParse({ ...seat, title: "vice_president" }).success).toBe(
+      true,
+    );
+    expect(input("positions.set").safeParse({ ...seat, title: "회장" }).success).toBe(false);
+  });
+});
 
 describe("catalog", () => {
   it("marks every write with a write capability, a risk and a dry run", () => {
@@ -57,10 +146,10 @@ describe("catalog", () => {
 
   it("answers the request the plan was written for", () => {
     const atRisk = catalog.find((op) => op.name === "points.at_risk");
-    expect(atRisk?.examples).toContain("26-2 세미나 미수료 위험 명단");
-    expect(atRisk?.input.parse({ season: "26-2", kind: "세미나" })).toEqual({
+    expect(atRisk?.requests).toContain("26-2 세미나 미수료 위험 명단");
+    expect(atRisk?.input.parse({ season: "26-2", kind: "seminar" })).toEqual({
       season: "26-2",
-      kind: "세미나",
+      kind: "seminar",
     });
   });
 
@@ -81,13 +170,13 @@ describe("catalog", () => {
         "dry_run",
       ].sort(),
     );
-    expect(add.input.parse({ members: "이찬, 김용주", points: -1, title: "지각" })).toEqual({
-      members: "이찬, 김용주",
+    expect(add.input.parse({ members: "홍길동, 김철수", points: -1, title: "지각" })).toEqual({
+      members: "홍길동, 김철수",
       points: -1,
       title: "지각",
     });
-    expect(add.input.parse({ members: ["이찬(7)"], points: 0.5, title: "t" })).toMatchObject({
-      members: ["이찬(7)"],
+    expect(add.input.parse({ members: ["홍길동(7)"], points: 0.5, title: "t" })).toMatchObject({
+      members: ["홍길동(7)"],
     });
     expect(add.input.safeParse({ generation: 9, points: 0.3, title: "t" }).success).toBe(false);
     expect(add.input.safeParse({ generation: 9, points: 1 }).success).toBe(false);
@@ -115,18 +204,18 @@ describe("catalog", () => {
 
   it("takes a schedule as rows or as a table of text", () => {
     const set = catalog.find((op) => op.name === "schedule.set")!;
-    const base = { season: "27-1", kind: "세미나" };
-    const rows = [{ number: 1, date: "2027-03-04", speakers: ["이찬", "김용주"] }];
+    const base = { season: "27-1", kind: "seminar" };
+    const rows = [{ number: 1, date: "2027-03-04", speakers: ["홍길동", "김철수"] }];
     expect(set.input.parse({ ...base, rows })).toEqual({ ...base, rows });
-    const text = "1회 2027-01-14 | CV: 이찬 | NLP: 박서연";
-    expect(set.input.parse({ ...base, tracks: "CV, NLP", rows: text })).toMatchObject({
+    const text = "1 2027-01-14 | cv: 홍길동 | nlp: 이영희";
+    expect(set.input.parse({ ...base, tracks: "cv, nlp", rows: text })).toMatchObject({
       rows: text,
     });
     // Presenters may be taken away, and the season is never guessed.
     expect(set.input.safeParse({ ...base, rows: [{ number: 1, speakers: [] }] }).success).toBe(
       true,
     );
-    expect(set.input.safeParse({ kind: "세미나", rows: text }).success).toBe(false);
+    expect(set.input.safeParse({ kind: "seminar", rows: text }).success).toBe(false);
     expect(set.input.safeParse({ ...base, rows: [{ date: "2027-03-04" }] }).success).toBe(false);
   });
 

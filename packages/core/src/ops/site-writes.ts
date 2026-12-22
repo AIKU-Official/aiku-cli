@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { date, dryRun, guests, list, rpc, season } from "../fields";
+import { date, dryRun, guests, list, rpc, season, SEASONS } from "../fields";
 
 /**
  * What the public site shows and an officer keeps up to date: news, recruiting
@@ -21,43 +21,46 @@ const clearableDate = (description: string) =>
     .optional()
     .describe(description);
 
-const newsId = z.uuid().describe("소식 id. news_list에서 얻습니다.");
+const newsId = z.uuid().describe("소식 id. news_list로 조회합니다.");
 
 const newsFields = {
-  summary: z.string().optional().describe("본문 요약 한두 문장. 빈 값이면 비웁니다."),
-  published_on: clearableDate('게시일. 2026-12-22처럼. news_add에서 빼면 오늘, ""이면 날짜 없음.'),
+  summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
+  published_on: clearableDate(
+    '게시일(YYYY-MM-DD). news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.',
+  ),
   link_url: z
     .string()
     .optional()
     .describe(
-      '더 보기 링크: https://로 시작하는 주소나 /contact처럼 사이트 안 경로. ""이면 링크를 없앱니다.',
+      '연결 링크. https://로 시작하는 주소 또는 /contact 형식의 사이트 내부 경로. ""을 지정하면 삭제합니다.',
     ),
-  link_label: z.string().optional().describe("링크 버튼 글자. 빼면 '보기'(또는 지금 값)."),
+  link_label: z
+    .string()
+    .optional()
+    .describe("링크 버튼의 문구. 생략 시 기본 문구 또는 기존 값을 사용합니다."),
 };
 
 const recruitingGeneration = z
   .number()
   .int()
   .positive()
-  .describe("모집하는 기수 번호. 9기 모집이면 9. 모집 회차는 이 번호로 찾습니다.");
+  .describe("모집 대상 기수 번호. 예: 9. 모집 회차는 이 번호로 식별합니다.");
 
 const recruitingDays = {
   announced_from: clearableDate(
-    "안내 시작일: 이날부터 홈과 Contact에 '곧 모집' 안내가 뜹니다. 지원 시작일보다 늦을 수 없습니다. 빼거나 \"\"이면 지원 시작일.",
+    '안내 시작일. 이 날짜부터 홈과 Contact에 모집 예정 안내를 표시합니다. 지원 시작일 이전이어야 합니다. 생략하거나 ""을 지정하면 지원 시작일.',
   ),
-  opens_on: date.optional().describe("지원 시작일(한국 시각 0시부터)."),
-  closes_on: date.optional().describe("지원 마감일(그날 23:59까지)."),
+  opens_on: date.optional().describe("지원 시작일. 한국 시각 00:00부터 적용합니다."),
+  closes_on: date.optional().describe("지원 마감일. 한국 시각 23:59까지 적용합니다."),
   announced_until: clearableDate(
-    "안내 종료일: 마감 뒤 이날까지 '모집 마감' 안내가 남습니다. 마감일보다 이를 수 없습니다. 빼거나 \"\"이면 마감일.",
+    '안내 종료일. 마감 후 이 날짜까지 모집 마감 안내를 표시합니다. 마감일 이후여야 합니다. 생략하거나 ""을 지정하면 마감일.',
   ),
-  apply_url: z.string().optional().describe("지원서 링크, https://로 시작."),
+  apply_url: z.string().optional().describe("지원서 링크. https://로 시작해야 합니다."),
 };
 
 const aikuthonRef = z
   .union([z.string().min(1), z.number().int().positive()])
-  .describe(
-    '대회: id, 회차 번호(13 또는 "제13회"), 또는 정확한 이름. aikuthons_list에서 찾습니다.',
-  );
+  .describe("대회의 회차 번호(예: 13), id 또는 정확한 이름. aikuthons_list로 조회합니다.");
 
 const aikuthonFields = {
   edition: z
@@ -66,67 +69,72 @@ const aikuthonFields = {
     .positive()
     .nullable()
     .optional()
-    .describe("회차 번호. 정기 대회(kind edition)는 꼭 있어야 하고, 회차 없는 연합 대회는 null."),
+    .describe("회차 번호. kind가 edition이면 필수이며, 회차가 없는 joint 대회는 null."),
   kind: z
-    .string()
+    .enum(["edition", "joint"])
     .optional()
-    .describe("종류: edition(정기) 또는 joint(연합, 다른 학회와 함께 연 대회). 기본은 edition."),
+    .describe("대회 종류: edition(정기), joint(타 학회와의 연합). 기본값 edition."),
   format: z
-    .string()
+    .enum(["datathon", "hackathon"])
     .optional()
-    .describe("형식: datathon(데이터톤) 또는 hackathon(해커톤). 기본은 datathon."),
+    .describe("대회 형식: datathon, hackathon. 기본값 datathon."),
   name: z
     .string()
     .min(1)
     .optional()
-    .describe("대회 이름. 정기 대회에서 빼면 '제N회 AIKUTHON'. 연합 대회는 꼭 주세요."),
-  starts_on: date.optional().describe("시작일. 이 날짜로 시즌이 정해집니다."),
+    .describe("대회 이름. edition은 생략 시 회차 번호로 생성하며, joint는 필수입니다."),
+  starts_on: date.optional().describe("시작일(YYYY-MM-DD). 시즌은 이 날짜로 결정됩니다."),
   date_precision: z
-    .string()
+    .enum(["day", "month"])
     .optional()
-    .describe("날짜를 얼마나 아는지: day(일까지) 또는 month(달만, 그러면 starts_on은 그달 1일)."),
-  ends_on: clearableDate('종료일(여러 날 열렸을 때). ""이면 비웁니다.'),
-  venue: z.string().optional().describe("장소. 빈 값이면 비웁니다."),
-  mode: z.string().optional().describe("진행 방식: offline(오프라인) 또는 online(온라인)."),
-  overnight: z.boolean().nullable().optional().describe("무박으로 진행했는지. 모르면 null."),
+    .describe("날짜의 정밀도: day, month. month이면 starts_on에 해당 월의 1일을 지정합니다."),
+  ends_on: clearableDate(
+    '종료일(YYYY-MM-DD). 여러 날에 걸친 대회에 지정합니다. ""을 지정하면 값을 비웁니다.',
+  ),
+  venue: z.string().optional().describe('장소. ""을 지정하면 값을 비웁니다.'),
+  mode: z.enum(["offline", "online"]).optional().describe("진행 방식: offline, online."),
+  overnight: z.boolean().nullable().optional().describe("무박 진행 여부. 확인되지 않은 경우 null."),
   team_size_min: z
     .number()
     .int()
     .min(1)
     .nullable()
     .optional()
-    .describe("팀 최소 인원. 모르면 null."),
+    .describe("팀 최소 인원. 확인되지 않은 경우 null."),
   team_size_max: z
     .number()
     .int()
     .min(1)
     .nullable()
     .optional()
-    .describe("팀 최대 인원. 모르면 null."),
-  platform: z.string().optional().describe("제출하고 채점한 곳(예: Kaggle). 빈 값이면 비웁니다."),
+    .describe("팀 최대 인원. 확인되지 않은 경우 null."),
+  platform: z
+    .string()
+    .optional()
+    .describe('제출 및 채점 플랫폼. 예: "Kaggle". ""을 지정하면 값을 비웁니다.'),
   task_title: z.string().optional().describe("과제 제목."),
   task_description: z.string().optional().describe("과제 설명."),
-  metric: z.string().optional().describe("평가 지표(예: F1)."),
+  metric: z.string().optional().describe('평가 지표. 예: "F1".'),
   competition_url: z
     .string()
     .optional()
     .describe(
-      '공개된 대회 페이지, https://로 시작. 초대 전용 링크는 넣지 않습니다. ""이면 비웁니다.',
+      '공개 대회 페이지의 주소. https://로 시작해야 하며 초대 전용 링크는 지정하지 않습니다. ""을 지정하면 값을 비웁니다.',
     ),
   tags: replacement(
-    "분야 태그 목록. 주면 지금 태그를 이 목록으로 바꿉니다. 빈 목록 []이면 모두 뗍니다.",
+    "분야 태그 목록. 기존 태그 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
   tracks: replacement(
-    "트랙 이름 목록. 주면 지금 트랙을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
+    "트랙 이름 목록. 기존 트랙 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
   co_hosts: replacement(
-    "AIKU와 함께 주최한 학회 목록(주최). 주면 지금 목록을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
+    "공동 주최 학회 목록. 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
   supervisors: replacement(
-    "주관한 기관 목록(예: 고려대학교 AI중심대학사업단). 주면 지금 목록을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
+    "주관 기관 목록. 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
   sponsors: replacement(
-    "후원(장소, 상금, 상품) 기관 목록. 주면 지금 후원을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
+    "후원 기관 목록(장소, 상금, 상품). 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
 };
 
@@ -134,18 +142,20 @@ export const siteWriteOps = [
   // News.
   defineOp({
     name: "news.list",
-    summary: "홈에 보이는 소식을 최신순으로 봅니다. 고치거나 지울 소식의 id를 찾을 때 씁니다.",
+    summary:
+      "홈에 게시된 소식을 최신순으로 조회합니다. 수정하거나 삭제할 소식의 id를 확인할 때 사용합니다.",
     capability: "news:read",
     risk: "read",
     input: z.object({
-      limit: z.number().int().min(1).max(100).optional().describe("몇 건까지. 기본 20."),
+      limit: z.number().int().min(1).max(100).optional().describe("최대 건수. 기본값 20."),
     }),
     rpc: rpc("news_list"),
-    examples: ["최근 소식 보여줘"],
+    examples: ["aiku news list --limit 5"],
+    requests: ["최근 소식 보여줘"],
   }),
   defineOp({
     name: "news.add",
-    summary: "홈에 소식을 올립니다. 새 소식이 맨 앞에 옵니다.",
+    summary: "홈에 소식을 게시합니다. 새 소식은 목록의 맨 앞에 표시됩니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
@@ -154,11 +164,12 @@ export const siteWriteOps = [
       dry_run: dryRun,
     }),
     rpc: rpc("news_add"),
-    examples: ["'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon"],
+    examples: ['aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon'],
+    requests: ["'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon"],
   }),
   defineOp({
     name: "news.update",
-    summary: "소식 하나의 제목, 요약, 게시일, 링크 중 준 것만 고칩니다.",
+    summary: "소식 하나의 제목, 요약, 게시일, 링크를 수정합니다. 지정한 항목만 변경합니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
@@ -168,43 +179,48 @@ export const siteWriteOps = [
       dry_run: dryRun,
     }),
     rpc: rpc("news_update"),
-    examples: ["방금 올린 소식 제목에 오타 고쳐줘"],
+    examples: ['aiku news update --news <news-id> --title "수정한 제목"'],
+    requests: ["방금 올린 소식 제목에 오타 고쳐줘"],
   }),
   defineOp({
     name: "news.remove",
-    summary: "소식을 지웁니다. 여러 개를 한 번에 지울 수 있습니다.",
+    summary: "소식을 삭제합니다. 복수 항목을 일괄 삭제할 수 있습니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
-      news: list("지울 소식 id 목록(하나여도 됩니다). news_list에서 얻습니다."),
+      news: list("삭제할 소식 id 목록. news_list로 조회합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("news_remove"),
-    examples: ["작년 소식 두 개 내려줘"],
+    examples: ["aiku news remove --news <news-id>"],
+    requests: ["작년 소식 두 개 내려줘"],
   }),
 
   // Recruiting rounds.
   defineOp({
     name: "recruitments.add",
     summary:
-      "모집 회차를 만듭니다. 안내 시작일 ≤ 지원 시작일 ≤ 마감일 ≤ 안내 종료일 순서여야 하고, 홈과 Contact에 안내됩니다.",
+      "모집 회차를 생성하여 홈과 Contact에 안내합니다. 날짜는 안내 시작일 ≤ 지원 시작일 ≤ 마감일 ≤ 안내 종료일을 만족해야 합니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({
       generation: recruitingGeneration,
       ...recruitingDays,
-      opens_on: date.describe("지원 시작일(한국 시각 0시부터)."),
-      closes_on: date.describe("지원 마감일(그날 23:59까지)."),
-      apply_url: z.string().min(1).describe("지원서 링크, https://로 시작."),
+      opens_on: date.describe("지원 시작일. 한국 시각 00:00부터 적용합니다."),
+      closes_on: date.describe("지원 마감일. 한국 시각 23:59까지 적용합니다."),
+      apply_url: z.string().min(1).describe("지원서 링크. https://로 시작해야 합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("recruitments_add"),
-    examples: ["10기 모집 3월 2일부터 9일까지, 지원 링크는 https://forms.gle/…"],
+    examples: [
+      "aiku recruitments add --generation 10 --opens-on 2027-03-02 --closes-on 2027-03-09 --apply-url https://forms.gle/example",
+    ],
+    requests: ["10기 모집 3월 2일부터 9일까지, 지원 링크는 https://forms.gle/…"],
   }),
   defineOp({
     name: "recruitments.update",
     summary:
-      "모집 회차의 날짜나 지원 링크 중 준 것만 고칩니다. 안내 시작·종료일이 지원 시작·마감일과 같았다면 함께 옮겨집니다.",
+      "모집 회차의 날짜와 지원 링크를 수정합니다. 지정한 항목만 변경합니다. 안내 시작일과 종료일이 지원 시작일, 마감일과 같았다면 함께 변경합니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({
@@ -213,107 +229,118 @@ export const siteWriteOps = [
       dry_run: dryRun,
     }),
     rpc: rpc("recruitments_update"),
-    examples: ["10기 모집 마감을 3월 12일로 미뤄줘"],
+    examples: ["aiku recruitments update --generation 10 --closes-on 2027-03-12"],
+    requests: ["10기 모집 마감을 3월 12일로 미뤄줘"],
   }),
   defineOp({
     name: "recruitments.remove",
-    summary: "모집 회차를 지웁니다. 홈과 Contact의 안내도 사라집니다.",
+    summary: "모집 회차를 삭제합니다. 홈과 Contact의 안내도 함께 제거됩니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({ generation: recruitingGeneration, dry_run: dryRun }),
     rpc: rpc("recruitments_remove"),
-    examples: ["잘못 만든 10기 모집 지워줘"],
+    examples: ["aiku recruitments remove --generation 10"],
+    requests: ["잘못 만든 10기 모집 지워줘"],
   }),
 
   // Seasons.
   defineOp({
     name: "seasons.add",
     summary:
-      "시즌을 미리 만듭니다. 기간은 시즌 규칙으로 정해지고(겨울 1–2월, 1 3–6월, 여름 7–8월, 2 9–12월), 이미 있는 시즌은 건드리지 않고 알려 줍니다.",
+      "시즌을 미리 생성합니다. 기간은 시즌 규칙(winter 1-2월, 1 3-6월, summer 7-8월, 2 9-12월)으로 결정됩니다. 이미 존재하는 시즌은 변경하지 않고 결과에 표시합니다.",
     capability: "seasons:write",
     risk: "low",
     input: z.object({
-      seasons: list("만들 시즌 목록: 27-겨울, 27-1, 27-여름, 27-2 (27-W, 2027-S도 됩니다)."),
+      seasons: list("생성할 시즌 목록. 예: 27-winter, 27-1, 27-summer, 27-2."),
       dry_run: dryRun,
     }),
     rpc: rpc("seasons_add"),
-    examples: ["내년 시즌 네 개 만들어 둬"],
+    examples: ["aiku seasons add --seasons 27-winter,27-1,27-summer,27-2"],
+    requests: ["내년 시즌 네 개 만들어 둬"],
   }),
 
   // AIKUTHONs.
   defineOp({
     name: "aikuthons.list",
     summary:
-      "AIKUTHON을 최신순으로 봅니다: 태그, 트랙, 공동 주최·후원, 수상팀, 운영진까지. aikuthon을 주면 그 대회 하나를 과제 설명까지 봅니다.",
+      "AIKUTHON을 최신순으로 조회합니다. 태그, 트랙, 공동 주최, 후원, 수상팀, 운영진을 포함합니다. aikuthon을 지정하면 해당 대회의 과제 설명까지 조회합니다.",
     capability: "aikuthons:read",
     risk: "read",
     input: z.object({
-      season: season.describe("이 시즌의 대회만. 빼면 모든 시즌."),
+      season: season.describe(`시즌: ${SEASONS}. 생략 시 모든 시즌.`),
       aikuthon: aikuthonRef.optional(),
     }),
     rpc: rpc("aikuthons_list"),
-    examples: ["13회 AIKUTHON 수상팀 보여줘", "연합 데이터톤 목록"],
+    examples: ["aiku aikuthons list", "aiku aikuthons list --aikuthon 13"],
+    requests: ["13회 AIKUTHON 수상팀 보여줘", "연합 데이터톤 목록"],
   }),
   defineOp({
     name: "aikuthons.add",
     summary:
-      "AIKUTHON을 만듭니다. 시즌은 시작일로 정해지고, 태그·트랙·공동 주최·후원도 함께 넣을 수 있습니다. 포스터와 로고는 사이트에서 올립니다.",
+      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다. 포스터와 로고는 사이트에서 등록합니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({ ...aikuthonFields, dry_run: dryRun }),
     rpc: rpc("aikuthons_add"),
-    examples: ["14회 AIKUTHON 2027-02-26 오프라인 데이터톤으로 만들어줘, 태그는 CV"],
+    examples: [
+      "aiku aikuthons add --edition 14 --starts-on 2027-02-26 --format datathon --mode offline --tags cv",
+    ],
+    requests: ["14회 AIKUTHON 2027-02-26 오프라인 데이터톤으로 만들어줘, 태그는 CV"],
   }),
   defineOp({
     name: "aikuthons.update",
-    summary: "AIKUTHON의 정보나 목록(태그, 트랙, 공동 주최, 후원) 중 준 것만 고칩니다.",
+    summary:
+      "AIKUTHON의 정보와 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({ aikuthon: aikuthonRef, ...aikuthonFields, dry_run: dryRun }),
     rpc: rpc("aikuthons_update"),
-    examples: ["13회 장소를 고려대 하나스퀘어로 바꿔줘", "13회 후원에 Upstage 넣어줘"],
+    examples: ['aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"'],
+    requests: ["13회 장소를 고려대 하나스퀘어로 바꿔줘", "13회 후원에 Upstage 넣어줘"],
   }),
   defineOp({
     name: "aikuthons.awards_set",
     summary:
-      "AIKUTHON의 수상 팀 하나와 그 팀원을 정합니다. members와 guests가 지금 팀원을 대신하고, 그 순위에 팀이 없으면 만듭니다. 한 순위에 여러 팀이 상을 받았으면(최우수상 3팀 등) add로 팀을 더 넣고, 바꿀 때는 team으로 어느 팀인지 고릅니다. 상 이름(대상, 최우수상)은 prize에 줍니다. 명단에 없는 사람(다른 학교·학회 참가자 등)은 guests에 넣으면 이름으로만 남고 unlinked로 알려 줍니다.",
+      "AIKUTHON의 수상팀 하나와 팀원을 지정합니다. members와 guests가 기존 팀원 전체를 대체하며, 해당 순위에 팀이 없으면 생성합니다. 한 순위에 복수 팀이 수상한 경우 add로 팀을 추가하고, 수정할 때는 team으로 대상 팀을 지정합니다. 상 이름은 prize로 지정합니다. 명단에 없는 참가자는 guests로 지정하며, 이름만 저장하고 unlinked로 반환합니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({
       aikuthon: aikuthonRef,
       rank: z
         .union([z.number().int().min(1).max(3), z.string().min(1)])
-        .describe(
-          '순위: 1, 2, 3 ("1등"도 됩니다). 메달 색을 정하고, 상 이름이 없으면 "1등"처럼 보입니다.',
-        ),
+        .describe("순위: 1, 2, 3. 메달 색상을 결정하며, 상 이름이 없으면 순위를 표시합니다."),
       prize: z
         .string()
         .optional()
         .describe(
-          '이 순위의 상 이름(예: 대상, 최우수상). 같은 순위의 팀 모두에 붙습니다. ""이면 "1등"처럼 순위로 부릅니다.',
+          '해당 순위의 상 이름. 예: "최우수상". 같은 순위의 모든 팀에 적용합니다. ""을 지정하면 삭제하고 순위를 표시합니다.',
         ),
       team: z
         .string()
         .optional()
-        .describe("바꾸거나 지울 팀의 지금 이름. 그 순위에 팀이 여럿일 때 줍니다."),
+        .describe("수정하거나 삭제할 팀의 현재 이름. 해당 순위에 팀이 복수인 경우 지정합니다."),
       team_name: z
         .string()
         .optional()
-        .describe("팀 이름. 새 팀이면 그 이름, 있는 팀이면 새 이름. 빼면 지금 이름을 둡니다."),
+        .describe("팀 이름. 새 팀의 이름 또는 기존 팀의 새 이름. 생략 시 기존 이름을 유지합니다."),
       add: z
         .boolean()
         .optional()
-        .describe("true면 그 순위에 팀을 하나 더 넣습니다(공동 수상). team_name이 필요합니다."),
+        .describe("해당 순위에 팀을 추가합니다(공동 수상). team_name이 필요합니다."),
       members: replacement(
-        '팀원 중 회원: 이름이나 id. 같은 이름의 회원이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. 명단에 없는 이름은 거절되니 guests에 넣으세요. 상을 없앨 때는 빼고 remove를 씁니다.',
+        '팀원 중 회원의 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 참가자는 guests로 지정합니다. 수상 기록을 삭제할 때는 생략하고 remove를 사용합니다.',
       ).optional(),
       guests: guests.optional(),
-      remove: z.boolean().optional().describe("true면 이 상과 팀원을 지웁니다."),
+      remove: z.boolean().optional().describe("해당 수상 기록과 팀원을 삭제합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("aikuthons_awards_set"),
     examples: [
-      "13회 1등은 김용주, 이찬, 박서연 팀 '유자'",
+      'aiku aikuthons awards-set --aikuthon 13 --rank 1 --team-name "유자" --members "홍길동, 김철수, 이영희"',
+      "aiku aikuthons awards-set --aikuthon 13 --rank 3 --remove",
+    ],
+    requests: [
+      "13회 1등은 홍길동, 김철수, 이영희 팀 '유자'",
       "HAIKUTHON 최우수상(2등)에 19팀을 하나 더 넣어줘",
       "13회 3등 상 지워줘",
     ],
@@ -321,18 +348,19 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.organizers_set",
     summary:
-      "AIKUTHON 운영진을 정합니다. members와 guests가 지금 운영진을 대신하고, members가 빈 목록 []이면 모두 지웁니다. 명단에 없는 사람은 guests에 넣으면 이름으로만 남습니다.",
+      "AIKUTHON 운영진을 지정합니다. members와 guests가 기존 운영진 전체를 대체하며, members에 빈 목록 []을 지정하면 모두 삭제합니다. 명단에 없는 사람은 guests로 지정하며 이름만 저장합니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({
       aikuthon: aikuthonRef,
       members: replacement(
-        '운영진 중 회원: 이름이나 id. 같은 이름의 회원이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. 명단에 없는 이름은 거절되니 guests에 넣으세요. 빈 목록 []이면 모두 지웁니다.',
+        '운영진 중 회원의 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 guests로 지정합니다. 빈 목록 []은 모두 삭제합니다.',
       ).optional(),
       guests: guests.optional(),
       dry_run: dryRun,
     }),
     rpc: rpc("aikuthons_organizers_set"),
-    examples: ["13회 운영진은 이찬, 김용주"],
+    examples: ['aiku aikuthons organizers-set --aikuthon 13 --members "홍길동, 김철수"'],
+    requests: ["13회 운영진은 홍길동, 김철수"],
   }),
 ];

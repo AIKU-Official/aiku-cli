@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { date, dryRun, generation, kind, member, memberSelector, rpc, season } from "../fields";
+import {
+  date,
+  dryRun,
+  generation,
+  kind,
+  member,
+  memberSelector,
+  rpc,
+  season,
+  SEASONS,
+} from "../fields";
 
 /**
  * Points: what members have, who is at risk of retaking, and an officer's own
@@ -10,17 +20,18 @@ import { date, dryRun, generation, kind, member, memberSelector, rpc, season } f
 export const pointsOps = [
   defineOp({
     name: "points.summary",
-    summary: "한 회원의 활동 점수 기간 합계와 내역, 재이수 기준에 해당하는지를 봅니다.",
+    summary: "회원 한 명의 집계 기간 활동 점수 합계와 내역, 재이수 기준 해당 여부를 조회합니다.",
     capability: "points:read",
     risk: "read",
     input: z.object({ member, generation, season }),
     rpc: rpc("points_summary"),
-    examples: ["홍길동 활동 점수 몇 점이야?"],
+    examples: ['aiku points summary --member "홍길동" --season 26-2'],
+    requests: ["홍길동 활동 점수 몇 점이야?"],
   }),
   defineOp({
     name: "points.at_risk",
     summary:
-      "활동 점수 합계가 재이수 기준 이하인 회원 명단을 뽑습니다. within을 주면 기준에 가까운 회원도 넣고, kind를 주면 그 일정에 나오는 회원만 그 일정의 출결과 함께 봅니다.",
+      "활동 점수 합계가 재이수 기준 이하인 회원을 조회합니다. within으로 기준에 근접한 회원을 포함하고, kind로 해당 일정의 대상 회원과 출결로 범위를 제한합니다.",
     capability: "points:read",
     risk: "read",
     input: z.object({
@@ -31,10 +42,14 @@ export const pointsOps = [
         .min(0)
         .max(20)
         .optional()
-        .describe("기준보다 이만큼 높은 합계까지 넣습니다. 2면 기준+2점 이하."),
+        .describe("재이수 기준에 더할 여유 점수. 2를 지정하면 기준+2점 이하까지 포함합니다."),
     }),
     rpc: rpc("points_at_risk"),
     examples: [
+      "aiku points at-risk --season 26-2 --kind seminar",
+      "aiku points at-risk --within 2",
+    ],
+    requests: [
       "26-2 세미나 미수료 위험 명단",
       "이번 학기 재이수 위험인 사람",
       "재이수 기준까지 2점 남은 사람도 보여줘",
@@ -43,68 +58,83 @@ export const pointsOps = [
   defineOp({
     name: "points.rules",
     summary:
-      "활동 점수 규칙(코드, 이름, 점수)을 봅니다. 출결로 매겨지는 규칙은 어느 일정의 지각·결석인지도 함께 나옵니다.",
+      "활동 점수 규칙의 코드, 이름, 점수를 조회합니다. 출결로 산정하는 규칙은 적용되는 일정 종류와 상태를 포함합니다.",
     capability: "points:read",
     risk: "read",
     input: z.object({}),
     rpc: rpc("points_rules"),
-    examples: ["활동 점수 규칙 보여줘", "스터디장은 몇 점이야?"],
+    examples: ["aiku points rules"],
+    requests: ["활동 점수 규칙 보여줘", "스터디장은 몇 점이야?"],
   }),
   defineOp({
     name: "points.add",
     summary:
-      "고른 회원들에게 같은 활동 점수를 한 번에 줍니다. points(0.5 단위, 예: -1)는 운영진 가점·감점으로, rule은 그 규칙대로 매깁니다. OB는 받지 않습니다.",
+      "선택한 회원에게 동일한 활동 점수를 일괄 부여합니다. points는 운영진 가점 또는 감점(0.5 단위)으로, rule은 해당 규칙의 점수로 기록합니다. OB는 대상에서 제외됩니다.",
     capability: "points:write",
     risk: "low",
     input: z.object({
       ...memberSelector,
       points: z
         .number()
-        .multipleOf(0.5, { error: "points는 0.5 단위로 주세요. 예: -1, 0.5, 2." })
+        .multipleOf(0.5, { error: "points는 0.5 단위여야 합니다. 예: -1, 0.5, 2." })
         .optional()
-        .describe("점수. 0이 아닌 0.5 단위로, 감점은 음수(예: -1). rule과 함께 쓰지 않습니다."),
+        .describe(
+          "점수. 0이 아닌 0.5 단위 값이며 감점은 음수입니다. 예: -1. rule과 함께 사용할 수 없습니다.",
+        ),
       rule: z
         .string()
         .min(1)
         .optional()
         .describe(
-          "활동 점수 규칙의 코드나 이름(예: 스터디 참여 (스터디장)). points_rules로 목록을 봅니다. 출결로 매겨지는 규칙은 받지 않습니다.",
+          "활동 점수 규칙의 코드. 예: study_leader, study_member, special_event. points_rules로 조회합니다. 출결로 산정하는 규칙은 지정할 수 없습니다.",
         ),
       quantity: z
         .number()
         .int()
         .min(1)
         .optional()
-        .describe("rule을 몇 번 줄지. 기본 1. points와 함께 쓰지 않습니다."),
-      title: z.string().min(1).describe("이유. 예: 12회 세미나 무단 불참."),
+        .describe("rule 적용 횟수. 기본값 1. points와 함께 사용할 수 없습니다."),
+      title: z.string().min(1).describe('사유. 예: "세미나 무단 불참".'),
       date: date
         .optional()
         .describe(
-          "날짜, 2026-12-22처럼. 빼면 오늘. 이 날짜가 시즌을 정하고, 활동 점수를 세지 않는 시즌이면 거절합니다.",
+          "적용일(YYYY-MM-DD). 생략 시 오늘. 시즌은 이 날짜로 결정되며, 활동 점수를 집계하지 않는 시즌은 거부합니다.",
         ),
       dry_run: dryRun,
     }),
     rpc: rpc("points_add"),
-    examples: ["이찬, 김용주 지각 감점 1점", "9기 전원 가점 0.5점", "8기 시니어 스터디장 점수 줘"],
+    examples: [
+      'aiku points add --members "홍길동, 김철수" --points -1 --title "지각"',
+      'aiku points add --generation 8 --grade senior --rule study_leader --title "스터디 진행"',
+    ],
+    requests: [
+      "홍길동, 김철수 지각 감점 1점",
+      "9기 전원 가점 0.5점",
+      "8기 시니어 스터디장 점수 줘",
+    ],
   }),
   defineOp({
     name: "points.remove",
     summary:
-      "활동 점수 항목 하나를 되돌립니다. 회원을 고르면 그 회원들에게서만, 고르지 않으면 받은 사람 모두에게서 뺍니다.",
+      "활동 점수 항목 하나를 취소합니다. 회원을 지정하면 해당 회원에게서만, 지정하지 않으면 부여된 전원에게서 취소합니다.",
     capability: "points:write",
     risk: "low",
     input: z.object({
-      event: z.uuid().describe("활동 점수 항목의 id. points_summary 내역의 event에서 얻습니다."),
+      event: z.uuid().describe("활동 점수 항목의 id. points_summary 내역의 event 값."),
       ...memberSelector,
       dry_run: dryRun,
     }),
     rpc: rpc("points_remove"),
-    examples: ["이찬한테 준 지각 감점 취소해줘", "어제 준 가점 전부 취소"],
+    examples: [
+      "aiku points remove --event <event-id>",
+      'aiku points remove --event <event-id> --members "홍길동"',
+    ],
+    requests: ["홍길동한테 준 지각 감점 취소해줘", "어제 준 가점 전부 취소"],
   }),
   defineOp({
     name: "points.reset",
     summary:
-      "주어진 시즌까지 모두의 활동 점수를 0점으로 만듭니다. 직접 준 점수는 지우고, 출결과 우수 프로젝트 기록은 그대로 두되 활동 점수로 세지 않습니다. history_undo로 되돌릴 수 있습니다. 모든 회원이 바뀌니, 먼저 dry_run으로 어느 시즌의 몇 명이 바뀌는지 보여 주세요.",
+      "지정한 시즌까지 전체 회원의 활동 점수를 0점으로 초기화합니다. 직접 부여한 점수는 삭제하고, 출결과 우수 프로젝트 기록은 유지하되 집계에서 제외합니다. history_undo로 되돌릴 수 있습니다. 전체 회원이 변경되므로 먼저 dry_run으로 대상 시즌과 인원을 제시해야 합니다.",
     capability: "points:write",
     risk: "low",
     input: z.object({
@@ -112,12 +142,13 @@ export const pointsOps = [
         .string()
         .min(1)
         .describe(
-          "이 시즌까지(이 시즌도 넣어) 0점으로 만듭니다: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 아직 시작하지 않은 시즌은 받지 않습니다.",
+          `초기화할 마지막 시즌(포함): ${SEASONS}. 아직 시작하지 않은 시즌은 지정할 수 없습니다.`,
         ),
       dry_run: dryRun,
     }),
     rpc: rpc("points_reset"),
-    examples: [
+    examples: ["aiku points reset --through 26-2 --dry-run", "aiku points reset --through 26-2"],
+    requests: [
       "26-2까지 활동 점수 전부 0점으로 초기화해줘",
       "지난 시즌까지 점수 다 지우고 새로 시작하자",
     ],

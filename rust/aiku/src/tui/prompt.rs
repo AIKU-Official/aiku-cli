@@ -9,12 +9,12 @@ use crate::schema::{Field, Kind};
 
 /// Words the line understands besides the operations, with what they do.
 pub const LINE_WORDS: [(&str, &str); 6] = [
-    ("help", "이 입력창을 쓰는 법"),
+    ("help", "입력창 사용법"),
     ("whoami", "로그인한 회원"),
-    ("clear", "결과를 지웁니다"),
-    ("login", "다시 로그인합니다"),
-    ("logout", "로그아웃합니다"),
-    ("quit", "끝냅니다"),
+    ("clear", "결과 지우기"),
+    ("login", "재인증"),
+    ("logout", "로그아웃"),
+    ("quit", "종료"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -491,7 +491,7 @@ mod tests {
                     "name": "attendance.set", "command": ["attendance", "set"],
                     "summary": "출석을 적습니다", "risk": "write", "allowed": false,
                     "input": { "type": "object", "required": ["status"], "properties": {
-                        "status": { "type": "string", "enum": ["출석", "지각", "결석"] },
+                        "status": { "type": "string", "enum": ["present", "late", "absent"] },
                         "late": { "type": "boolean" } } }
                 }
             ]
@@ -519,9 +519,9 @@ mod tests {
         let c = complete(&catalog, &tree, "seasons resolve --season ");
         assert!(c.items.is_empty());
         assert!(c.hint.as_deref().unwrap().starts_with("--season"));
-        let c = complete(&catalog, &tree, "attendance set --status 지");
-        assert_eq!(texts(&c), ["지각"]);
-        let c = complete(&catalog, &tree, "attendance set --status 지각 --");
+        let c = complete(&catalog, &tree, "attendance set --status l");
+        assert_eq!(texts(&c), ["late"]);
+        let c = complete(&catalog, &tree, "attendance set --status late --");
         assert_eq!(texts(&c), ["--late"]);
         // A forbidden operation is offered, greyed.
         let c = complete(&catalog, &tree, "attendance ");
@@ -584,7 +584,7 @@ mod tests {
     #[test]
     fn values_given_on_the_line() {
         let fields = catalog().operations[1].fields();
-        let words: Vec<String> = ["attendance", "set", "--late", "--status=지각"]
+        let words: Vec<String> = ["attendance", "set", "--late", "--status=late"]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -594,7 +594,7 @@ mod tests {
             given,
             [
                 ("late".to_string(), "true".to_string()),
-                ("status".to_string(), "지각".to_string())
+                ("status".to_string(), "late".to_string())
             ]
         );
     }

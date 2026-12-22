@@ -261,8 +261,8 @@ fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Ve
 fn scalar_text(value: &Value) -> String {
     match value {
         Value::Null => "-".into(),
-        Value::Bool(true) => "예".into(),
-        Value::Bool(false) => "아니오".into(),
+        Value::Bool(true) => "true".into(),
+        Value::Bool(false) => "false".into(),
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.clone(),
         other => other.to_string(),
@@ -415,7 +415,7 @@ mod tests {
         );
         let text = text(&lines);
         assert_eq!(text[0], "name    홍길동");
-        assert_eq!(text[1], "linked  예");
+        assert_eq!(text[1], "linked  true");
         assert_eq!(text[2], "note    -");
         assert_eq!(text[3], "tags    LLM, 비전");
         assert_eq!(text[5], "projects 1건");

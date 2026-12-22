@@ -59,7 +59,7 @@ pub fn prepare(op: &Operation, args: &mut Value) -> Result<Vec<LocalFile>, Failu
             Failure::new(
                 code::USAGE,
                 format!(
-                    "--{}에는 이 컴퓨터의 파일 경로를 주세요.",
+                    "--{}의 값은 로컬 파일 경로여야 합니다.",
                     upload.arg.replace('_', "-")
                 ),
             )
@@ -101,21 +101,21 @@ fn local(arg: &str, index: usize, raw: &str) -> Result<LocalFile, Failure> {
         if err.kind() == std::io::ErrorKind::NotFound {
             failed(format!("파일이 없습니다: {raw}"))
         } else {
-            failed(format!("파일을 읽지 못했습니다: {raw} ({err})"))
+            failed(format!("파일을 읽을 수 없습니다: {raw} ({err})"))
         }
     })?;
     if !meta.is_file() {
-        return Err(failed(format!("파일이 아닙니다(폴더 등): {raw}")));
+        return Err(failed(format!("일반 파일이 아닙니다: {raw}")));
     }
     if meta.len() == 0 {
-        return Err(failed(format!("빈 파일은 올릴 수 없습니다: {raw}")));
+        return Err(failed(format!("빈 파일은 업로드할 수 없습니다: {raw}")));
     }
-    File::open(&path).map_err(|err| failed(format!("파일을 읽지 못했습니다: {raw} ({err})")))?;
+    File::open(&path).map_err(|err| failed(format!("파일을 읽을 수 없습니다: {raw} ({err})")))?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|n| !n.is_empty())
-        .ok_or_else(|| failed(format!("파일 이름을 읽지 못했습니다: {raw}")))?;
+        .ok_or_else(|| failed(format!("파일 이름을 읽을 수 없습니다: {raw}")))?;
     Ok(LocalFile {
         arg: arg.to_string(),
         index,
@@ -139,7 +139,7 @@ pub fn targets(files: &[LocalFile], plan: &Value) -> Result<Vec<Target>, Failure
                 Failure::new(
                     code::UPLOAD,
                     format!(
-                        "서버에서 올릴 주소를 받지 못했습니다: {}. 아무것도 저장하지 않았습니다.",
+                        "서버가 업로드 주소를 반환하지 않았습니다: {}. 저장하지 않았습니다.",
                         file.name
                     ),
                 )
@@ -231,7 +231,7 @@ pub fn put_all(files: &[LocalFile], targets: &[Target]) -> Result<(), Failure> {
         put(file, target, n + 1, total)?;
     }
     let mut err = std::io::stderr();
-    let _ = writeln!(err, "파일 {total}개를 올렸습니다. 저장합니다.");
+    let _ = writeln!(err, "파일 {total}개를 업로드했습니다. 저장합니다.");
     Ok(())
 }
 
@@ -245,7 +245,7 @@ fn put(file: &LocalFile, target: &Target, n: usize, total: usize) -> Result<(), 
         Failure::new(
             code::UPLOAD,
             format!(
-                "파일을 올리지 못했습니다: {} ({why}). 아무것도 저장하지 않았습니다.",
+                "파일을 업로드하지 못했습니다: {} ({why}). 저장하지 않았습니다.",
                 file.name
             ),
         )
@@ -272,7 +272,7 @@ fn put(file: &LocalFile, target: &Target, n: usize, total: usize) -> Result<(), 
     if tty {
         let _ = write!(err, "\r\x1b[2K");
     }
-    let _ = writeln!(err, "  올림 {label}");
+    let _ = writeln!(err, "  완료 {label}");
     Ok(())
 }
 
@@ -296,7 +296,7 @@ impl Read for Progress {
                 self.shown = Some(percent);
                 let _ = write!(
                     std::io::stderr(),
-                    "\r\x1b[2K  올리는 중 {}  {percent}%",
+                    "\r\x1b[2K  업로드 중 {}  {percent}%",
                     self.label
                 );
             }
@@ -320,6 +320,7 @@ mod tests {
             risk: "low".into(),
             allowed: true,
             examples: vec![],
+            requests: vec![],
             input: json!({}),
             uploads: vec![
                 Upload {
@@ -394,7 +395,10 @@ mod tests {
         assert!(failure.detail.contains("파일이 없습니다"), "{failure:?}");
         let mut args = json!({ "presentation": dir.path().to_str().unwrap() });
         let failure = prepare(&op(), &mut args).unwrap_err();
-        assert!(failure.detail.contains("파일이 아닙니다"), "{failure:?}");
+        assert!(
+            failure.detail.contains("일반 파일이 아닙니다"),
+            "{failure:?}"
+        );
         let mut args = json!({ "presentation": null });
         assert!(prepare(&op(), &mut args).unwrap().is_empty());
         assert_eq!(args, json!({ "presentation": null }));

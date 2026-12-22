@@ -20,8 +20,7 @@ use super::prompt::{self, Completion, Prompt};
 use super::theme::Theme;
 
 /// What `help` on the command line says.
-const LINE_HELP: &str =
-    "명령을 치고 Enter · Tab 자동 완성 · ↑↓ 이전 명령 · Esc 목록으로 · Ctrl+C 끝내기";
+const LINE_HELP: &str = "Enter 실행 · Tab 자동 완성 · ↑↓ 이전 명령 · Esc 목록 · Ctrl+C 종료";
 
 /// Runs one operation; the TUI calls it on a worker thread.
 pub type Executor = Arc<dyn Fn(&str, &Value) -> Result<Value, Failure> + Send + Sync>;
@@ -124,7 +123,7 @@ impl FormState {
             self.errors[i] = None;
             if raw.is_empty() {
                 if field.required {
-                    self.errors[i] = Some("꼭 넣어야 하는 값입니다".into());
+                    self.errors[i] = Some("필수 인자입니다".into());
                     ok = false;
                 }
                 continue;
@@ -253,7 +252,8 @@ impl App {
         self.forms.get(&self.selected_op()?)
     }
 
-    /// Whether an operation matches the filter: its words, name, summary or examples.
+    /// Whether an operation matches the filter: its words, name, summary, or the
+    /// requests it answers.
     fn matches(&self, op: &Operation) -> bool {
         if self.search.trim().is_empty() {
             return true;
@@ -264,7 +264,7 @@ impl App {
             op.words(),
             op.name,
             op.summary,
-            op.examples.join(" ")
+            op.requests.join(" ")
         )
         .to_lowercase();
         needle.split_whitespace().all(|w| haystack.contains(w))
@@ -509,7 +509,7 @@ impl App {
         };
         if !op.allowed {
             self.status = Some((
-                "권한 없음: 지금 권한 단계로는 이 명령을 실행할 수 없습니다.".into(),
+                "권한 없음: 현재 권한 단계로 실행할 수 없는 명령입니다.".into(),
                 true,
             ));
             return;
@@ -590,7 +590,7 @@ impl App {
             return;
         };
         let Some(args) = form.collect() else {
-            self.status = Some(("빨간 칸을 고쳐 주세요.".into(), true));
+            self.status = Some(("표시된 항목의 값을 수정해야 합니다.".into(), true));
             return;
         };
         let write = self.op(index).is_some_and(Operation::is_write);
@@ -648,7 +648,7 @@ impl App {
             Err(mpsc::TryRecvError::Empty) => return,
             Err(mpsc::TryRecvError::Disconnected) => Err(Failure::new(
                 crate::error::code::NETWORK,
-                "실행이 중간에 멈췄습니다.",
+                "실행이 중단되었습니다.",
             )),
         };
         let running = self.running.take().expect("checked above");
@@ -829,7 +829,8 @@ impl App {
             }
             "completions" => {
                 self.status = Some((
-                    "셸 자동 완성은 터미널에서 aiku completions <셸>로 만듭니다.".into(),
+                    "셸 자동 완성 스크립트는 터미널에서 aiku completions <shell>로 생성합니다."
+                        .into(),
                     false,
                 ));
                 return;
@@ -858,7 +859,7 @@ impl App {
                 self.reveal(&path);
                 if !op.allowed {
                     self.status = Some((
-                        "권한 없음: 지금 권한 단계로는 이 명령을 실행할 수 없습니다.".into(),
+                        "권한 없음: 현재 권한 단계로 실행할 수 없는 명령입니다.".into(),
                         true,
                     ));
                     return;
@@ -883,14 +884,14 @@ impl App {
             Err(err) => match err.kind() {
                 ErrorKind::DisplayHelp => {
                     self.reveal(&command_words);
-                    self.status = Some(("설명을 보여 줍니다.".into(), false));
+                    self.status = Some(("설명을 표시합니다.".into(), false));
                 }
                 ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
                 | ErrorKind::MissingSubcommand => {
                     self.reveal(&command_words);
                     self.prompt.set(&format!("{} ", command_words.join(" ")));
                     self.status = Some((
-                        "명령을 하나 더 붙여 주세요. Tab으로 고를 수 있습니다.".into(),
+                        "하위 명령을 지정해야 합니다. Tab으로 선택할 수 있습니다.".into(),
                         false,
                     ));
                 }
@@ -905,7 +906,8 @@ impl App {
                         }
                         form.collect();
                     }
-                    self.status = Some(("빠진 값을 넣고 Enter로 실행하세요.".into(), true));
+                    self.status =
+                        Some(("누락된 인자를 입력한 후 Enter로 실행합니다.".into(), true));
                 }
                 _ => {
                     self.prompt.set(line);

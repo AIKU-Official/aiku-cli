@@ -127,10 +127,10 @@ fn the_command_line_reads_like_the_shell() {
     app.type_line("aiku members find");
     let text = screen(&mut app, 110, 36);
     assert!(text.contains("╭ 실행"), "{text}");
-    assert!(text.contains("꼭 넣어야 하는 값입니다"), "{text}");
+    assert!(text.contains("필수 인자입니다"), "{text}");
     // A write asks first, as in the shell.
     let mut app = self::app(None);
-    app.type_line("attendance set --session 00000000-0000-4000-8000-00000000aaaa --member 홍길동 --status 지각");
+    app.type_line("attendance set --session 00000000-0000-4000-8000-00000000aaaa --member 홍길동 --status late");
     assert!(app.confirm.is_some());
     // An area alone asks for one more word and keeps the line.
     let mut app = self::app(None);
@@ -140,7 +140,7 @@ fn the_command_line_reads_like_the_shell() {
     app.prompt.clear();
     app.type_line("membrs find");
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("모르는 명령입니다"), "{text}");
+    assert!(text.contains("존재하지 않는 명령입니다"), "{text}");
     assert_eq!(app.prompt.text, "membrs find");
     // The line's own words.
     app.type_line("quit");
@@ -168,7 +168,7 @@ fn the_form_runs_a_read_and_shows_the_result() {
     // Running with the required field empty marks it instead.
     key(&mut app, KeyCode::F(5));
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("꼭 넣어야 하는 값입니다"), "{text}");
+    assert!(text.contains("필수 인자입니다"), "{text}");
     app.fill("query", "홍");
     key(&mut app, KeyCode::F(5));
     for _ in 0..100 {
@@ -197,11 +197,11 @@ fn a_write_asks_for_confirmation() {
     assert!(app.open("attendance.set"));
     app.fill("session", "00000000-0000-4000-8000-00000000aaaa");
     app.fill("member", "홍길동");
-    app.fill("status", "지각");
+    app.fill("status", "late");
     key(&mut app, KeyCode::F(5));
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("실행할까요?"), "{text}");
-    assert!(text.contains("status   지각"), "{text}");
+    assert!(text.contains("실행하시겠습니까?"), "{text}");
+    assert!(text.contains("status   late"), "{text}");
     key(&mut app, KeyCode::Char('n'));
     assert!(app.confirm.is_none());
 }
@@ -212,7 +212,7 @@ fn a_write_that_cannot_be_undone_says_so_before_it_runs() {
     assert!(app.open("history.clear"));
     key(&mut app, KeyCode::F(5));
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("실행할까요?"), "{text}");
+    assert!(text.contains("실행하시겠습니까?"), "{text}");
     assert!(text.contains("실행하면 되돌릴 수 없습니다."), "{text}");
     key(&mut app, KeyCode::Char('n'));
     assert!(app.confirm.is_none());
@@ -223,7 +223,7 @@ fn forbidden_operations_do_not_open() {
     let mut app = app(None);
     assert!(!app.open("history.list"));
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("권한 없음: 지금 권한 단계로는"), "{text}");
+    assert!(text.contains("권한 없음: 현재 권한 단계로"), "{text}");
 }
 
 #[test]
@@ -280,8 +280,8 @@ fn operations_that_upload_files_point_to_the_terminal() {
     // The form does not open; the detail says where to run it.
     assert!(!app.open("talks.files_add"));
     let text = screen(&mut app, 110, 36);
-    assert!(text.contains("파일을 올리는 명령은 이 화면에서"), "{text}");
-    assert!(text.contains("파일 여러 개 필수"), "{text}");
+    assert!(text.contains("파일 업로드 연산은 이 화면에서"), "{text}");
+    assert!(text.contains("file[] 필수"), "{text}");
     // Nor does the command line run it, with or without --yes; the line is kept.
     let line = "talks files-add --talk 00000000-0000-4000-8000-0000000000aa --files a.pdf --yes";
     app.type_line(line);

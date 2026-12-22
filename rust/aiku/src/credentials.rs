@@ -59,8 +59,8 @@ pub fn load_from(path: &Path) -> Option<Credentials> {
 }
 
 pub fn save(credentials: &Credentials) -> Result<PathBuf, Failure> {
-    let path =
-        paths::credentials_file().ok_or_else(|| Failure::local("설정 폴더를 찾지 못했습니다."))?;
+    let path = paths::credentials_file()
+        .ok_or_else(|| Failure::local("설정 디렉터리를 찾을 수 없습니다."))?;
     save_to(&path, credentials)?;
     Ok(path)
 }

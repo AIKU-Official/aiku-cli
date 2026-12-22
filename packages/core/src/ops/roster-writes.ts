@@ -1,28 +1,23 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { dryRun, list, memberSelector, rpc } from "../fields";
+import { dryRun, grade, list, memberSelector, positionTitle, rpc } from "../fields";
 
 /**
  * One member named for a position: a name, or a name with the joining
- * generation ("이찬(7)") when several share it, or an id. Here `generation` is
+ * generation ("홍길동(7)") when several share it, or an id. Here `generation` is
  * the position's generation, so it cannot tell namesakes apart.
  */
 const positionMember = z
   .string()
   .min(1)
-  .describe('회원 이름이나 id. 같은 이름이 여럿이면 "이찬(7)"처럼 가입 기수를 붙입니다.');
+  .describe('회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.');
 
 const positionGeneration = z
   .number()
   .int()
   .min(0)
   .optional()
-  .describe("직책의 기수 번호. 빼면 가장 최근 기수.");
-
-const title = z
-  .string()
-  .min(1)
-  .describe("직책: 회장, 부회장, 기술학술부장. positions_list가 받는 값을 알려 줍니다.");
+  .describe("직책의 기수 번호. 생략 시 최신 기수.");
 
 /**
  * Writing the roster: members, their positions, generations. Members are chosen
@@ -33,62 +28,63 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.add",
     summary:
-      "한 기수에 회원 여러 명을 한 번에 추가합니다. 기수는 미리 있어야 하고, 그 기수에 이미 있는 이름은 받지 않습니다.",
+      "한 기수에 회원을 일괄 추가합니다. 기수가 미리 생성되어 있어야 하며, 해당 기수에 이미 존재하는 이름은 거부합니다.",
     capability: "members:write",
     risk: "low",
     input: z.object({
-      names: list('추가할 이름 목록. "홍길동, 김철수"처럼 쉼표로 나눠도 됩니다.'),
+      names: list('추가할 이름 목록. 쉼표로 구분할 수 있습니다. 예: "홍길동, 김철수".'),
       generation: z
         .number()
         .int()
         .min(0)
-        .describe("가입 기수 번호. 9기면 9. 없는 기수는 generations_add로 먼저 만듭니다."),
-      grade: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          "등급: 주니어, 시니어, 활동OB, OB (junior, senior, active_ob, ob도 됩니다). 빼면 주니어.",
-        ),
-      department: z.string().min(1).optional().describe("학과. 모두에게 같이 적힙니다."),
+        .describe("가입 기수 번호. 예: 9. 존재하지 않는 기수는 generations_add로 먼저 생성합니다."),
+      grade: grade.optional().describe("등급: junior, senior, active_ob, ob. 생략 시 junior."),
+      department: z.string().min(1).optional().describe("학과. 추가하는 전원에게 적용합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("members_add"),
-    examples: ["9기 홍길동, 김철수를 주니어로 추가해줘", "9기에 컴퓨터학과 이영희 추가"],
+    examples: ['aiku members add --names "홍길동, 김철수" --generation 9 --grade junior'],
+    requests: ["9기 홍길동, 김철수를 주니어로 추가해줘", "9기에 컴퓨터학과 이영희 추가"],
   }),
   defineOp({
     name: "members.update",
     summary:
-      "고른 회원들의 등급, 학과, 이름, 가입 기수를 한 번에 바꾸고, 회원마다 바뀌기 전과 후를 보여 줍니다. 바꿀 값은 set_로 시작하는 인자로 줍니다.",
+      "선택한 회원의 등급, 학과, 이름, 가입 기수를 일괄 변경하고 회원별 변경 전후 값을 반환합니다. 변경할 값은 set_으로 시작하는 인자로 지정합니다.",
     capability: "members:write",
     risk: "low",
     input: z.object({
       ...memberSelector,
-      set_grade: z
-        .string()
-        .min(1)
+      set_grade: grade
         .optional()
         .describe(
-          "바꿀 등급: 주니어, 시니어, 활동OB, OB. 이렇게 정한 등급은 고정되어(grade_pinned) 자동 OB 규칙이 바꾸지 않습니다. set_grade_pinned를 주면 그 값을 따릅니다.",
+          "변경할 등급: junior, senior, active_ob, ob. 지정한 등급은 고정되어(grade_pinned) OB 자동 전환 규칙을 적용하지 않습니다. set_grade_pinned를 지정하면 해당 값을 따릅니다.",
         ),
       set_grade_pinned: z
         .boolean()
         .optional()
         .describe(
-          "등급 고정. false면 다시 자동 OB 규칙(최근 기수보다 두 기수 이상 앞이면 OB)을 따릅니다.",
+          "등급 고정 여부. false를 지정하면 OB 자동 전환 규칙(최신 기수보다 두 기수 이상 앞선 회원은 OB)을 적용합니다.",
         ),
-      set_department: z.string().optional().describe('바꿀 학과. ""면 비웁니다.'),
-      set_name: z.string().min(1).optional().describe("바꿀 이름. 한 명을 골랐을 때만 씁니다."),
+      set_department: z.string().optional().describe('변경할 학과. ""을 지정하면 값을 비웁니다.'),
+      set_name: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("변경할 이름. 회원 한 명을 선택한 경우에만 지정할 수 있습니다."),
       set_generation: z
         .number()
         .int()
         .min(0)
         .optional()
-        .describe("바꿀 가입 기수 번호. 그 기수가 있어야 합니다."),
+        .describe("변경할 가입 기수 번호. 존재하는 기수여야 합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("members_update"),
     examples: [
+      "aiku members update --generation 8 --set-grade senior",
+      'aiku members update --members "홍길동" --set-department "통계학과"',
+    ],
+    requests: [
       "8기 전원 시니어로 바꿔줘",
       "홍길동 학과를 통계학과로 고쳐줘",
       "김철수 등급 고정 풀어줘",
@@ -97,72 +93,81 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.remove",
     summary:
-      "탈회한 회원을 명단에서 지웁니다. 이름이나 id로만 고르고 조건으로는 지우지 않습니다. 계정·프로필·직책·출결·활동 점수가 함께 지워지고 프로젝트·발표·리뷰에는 이름만 남으니, 먼저 dry_run으로 무엇이 함께 지워지는지 보여 주세요.",
+      "탈회한 회원을 명단에서 삭제합니다. 이름 또는 id로만 지정할 수 있으며 조건으로는 선택할 수 없습니다. 계정, 프로필, 직책, 출결, 활동 점수가 함께 삭제되고 프로젝트, 발표, 리뷰에는 이름만 남습니다. 먼저 dry_run으로 함께 삭제되는 항목을 제시해야 합니다.",
     capability: "members:write",
     risk: "low",
     input: z.object({
       members: list(
-        '지울 회원 목록: 이름이나 id. 같은 이름이 여럿이면 "이찬(7)"처럼 가입 기수를 붙입니다.',
+        '삭제할 회원 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.',
       ),
       dry_run: dryRun,
     }),
     rpc: rpc("members_remove"),
-    examples: ["홍길동 탈회 처리해줘", "8기 김철수, 이영희 명단에서 빼줘"],
+    examples: ['aiku members remove --members "홍길동(8)" --dry-run'],
+    requests: ["홍길동 탈회 처리해줘", "8기 김철수, 이영희 명단에서 빼줘"],
   }),
   defineOp({
     name: "positions.list",
     summary:
-      "한 기수의 직책(회장, 부회장, 기술학술부장)을 누가 맡았는지 봅니다. 빼면 가장 최근 기수.",
+      "한 기수의 직책(회장, 부회장, 기술학술부장)별 담당 회원을 조회합니다. 기수를 생략하면 최신 기수를 조회합니다.",
     capability: "positions:read",
     risk: "read",
     input: z.object({ generation: positionGeneration }),
     rpc: rpc("positions_list"),
-    examples: ["지금 임원 누구야?", "7기 회장 누구였어?"],
+    examples: ["aiku positions list", "aiku positions list --generation 7"],
+    requests: ["지금 임원 누구야?", "7기 회장 누구였어?"],
   }),
   defineOp({
     name: "positions.set",
     summary:
-      "회원에게 한 기수의 직책을 맡깁니다. 그 직책을 맡던 사람은 빠지고 replaced에 나옵니다(keep_others면 함께 맡습니다). 직책을 넘기면 내 권한이 바뀔 수 있으니 먼저 dry_run으로 보여 주세요.",
+      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({
       member: positionMember,
-      title,
+      title: positionTitle,
       generation: positionGeneration,
       keep_others: z
         .boolean()
         .optional()
-        .describe("true면 그 직책을 맡던 사람을 빼지 않고 함께 맡깁니다. 기본은 바꾸기."),
+        .describe("기존 담당자를 해제하지 않고 함께 지정합니다. 기본값 false."),
       dry_run: dryRun,
     }),
     rpc: rpc("positions_set"),
-    examples: ["9기 회장은 홍길동으로 해줘", "김철수를 기술학술부장으로"],
+    examples: [
+      'aiku positions set --member "홍길동" --title president --generation 9',
+      'aiku positions set --member "김철수" --title tech',
+    ],
+    requests: ["9기 회장은 홍길동으로 해줘", "김철수를 기술학술부장으로"],
   }),
   defineOp({
     name: "positions.remove",
-    summary: "회원의 한 기수 직책을 뺍니다. title을 빼면 그 기수에서 맡은 직책을 모두 뺍니다.",
+    summary:
+      "회원의 한 기수 직책을 해제합니다. title을 생략하면 해당 기수의 모든 직책을 해제합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({
       member: positionMember,
-      title: title.optional(),
+      title: positionTitle.optional(),
       generation: positionGeneration,
       dry_run: dryRun,
     }),
     rpc: rpc("positions_remove"),
-    examples: ["홍길동 부회장에서 빼줘"],
+    examples: ['aiku positions remove --member "홍길동" --title vice_president'],
+    requests: ["홍길동 부회장에서 빼줘"],
   }),
   defineOp({
     name: "generations.add",
     summary:
-      "새 기수(N기)를 만듭니다. 가장 최근 기수가 되면 두 기수 이상 앞선 회원이 OB가 되고, 지난 기수 임원의 권한이 새 임원을 정할 때까지 사라집니다. 먼저 dry_run으로 누가 OB가 되는지 보여 주세요. root가 아니면 다음 기수는 만들 수 없습니다.",
+      "새 기수를 생성합니다. 최신 기수가 되면 두 기수 이상 앞선 회원은 OB로 전환되고, 이전 기수 임원의 권한은 새 임원을 지정할 때까지 해제됩니다. 먼저 dry_run으로 OB 전환 대상을 제시해야 합니다. 다음 기수는 root만 생성할 수 있습니다.",
     capability: "generations:write",
     risk: "low",
     input: z.object({
-      number: z.number().int().min(0).max(999).describe("만들 기수 번호. 9기면 9."),
+      number: z.number().int().min(0).max(999).describe("생성할 기수 번호. 예: 9."),
       dry_run: dryRun,
     }),
     rpc: rpc("generations_add"),
-    examples: ["9기 만들어줘"],
+    examples: ["aiku generations add --number 9 --dry-run"],
+    requests: ["9기 만들어줘"],
   }),
 ] as const;

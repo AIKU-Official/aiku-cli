@@ -134,6 +134,7 @@ export type Database = {
       points_reset: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_rules: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_summary: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      position_title_codes: { Args: never; Returns: Json }
       position_titles: { Args: never; Returns: string[] }
       positions_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       positions_remove: {

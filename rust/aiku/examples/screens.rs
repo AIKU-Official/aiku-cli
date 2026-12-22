@@ -485,7 +485,7 @@ fn tui(dir: &str) {
     save("complete", screen(&mut completing, "aiku", 110, 34));
 
     let mut answered = app();
-    answered.type_line("schedule get --kind 세미나 --season 27-1");
+    answered.type_line("schedule get --kind seminar --season 27-1");
     for _ in 0..200 {
         answered.on_tick();
         if answered.running.is_none() {

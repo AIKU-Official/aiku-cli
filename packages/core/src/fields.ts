@@ -13,33 +13,47 @@ import type { Database } from "./ops.types";
  */
 export const rpc = <Name extends keyof Database["ops"]["Functions"]>(name: Name): Name => name;
 
-export const season = z
-  .string()
-  .min(1)
-  .optional()
-  .describe("시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다). 빼면 오늘이 속한 시즌.");
+/** How a season is written in a command. Answers show the stored names (26-여름, 26-겨울). */
+export const SEASONS = "26-1, 26-summer, 26-2, 26-winter";
+
+export const season = z.string().min(1).optional().describe(`시즌: ${SEASONS}. 생략 시 현재 시즌.`);
 export const member = z
   .string()
   .min(1)
-  .describe("회원 이름 또는 id. 같은 이름이 여럿이면 generation을 함께 주세요.");
-export const generation = z
-  .number()
-  .int()
-  .positive()
-  .optional()
-  .describe("가입 기수 번호. 8기면 8.");
+  .describe("회원 이름 또는 id. 동명이인은 generation으로 구분합니다.");
+export const generation = z.number().int().positive().optional().describe("가입 기수 번호. 예: 8.");
+/** The codes of session_kinds, in its order; momentum is Senior Momentum. */
+export const PROGRAMS = "deepintodeep, juniormomentum, momentum(시니어 모멘텀), seminar";
+export const KINDS = `${PROGRAMS}, event, afterparty, conference, exchange, academic, holiday, notice`;
+
 export const kind = z
   .string()
   .min(1)
   .optional()
-  .describe("일정 종류의 이름이나 코드(예: 세미나). sessions_list 결과의 kind_label과 같습니다.");
-export const number = z.number().int().positive().optional().describe("회차. 12회면 12.");
+  .describe(`일정 종류의 코드: ${KINDS}. session_kinds_list로 조회합니다.`);
+export const number = z.number().int().positive().optional().describe("회차 번호. 예: 12.");
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .describe("날짜, 2026-12-22처럼.");
+  .describe("날짜(YYYY-MM-DD). 예: 2026-12-22.");
 
-/** A list typed as a JSON array or as one string split by commas ("이찬, 김용주"). */
+/**
+ * The standing values a command picks from, each list here once: lowercase English
+ * codes, whatever name the site shows for them. The database refuses any other.
+ */
+export const attendanceStatus = z
+  .enum(["present", "late", "excused_late", "absent", "excused_absent"])
+  .describe(
+    "출결 상태: present(출석), late(무단지각), excused_late(인정 지각), absent(무단결석), excused_absent(인정결석).",
+  );
+export const grade = z
+  .enum(["junior", "senior", "active_ob", "ob"])
+  .describe("등급: junior(주니어), senior(시니어), active_ob(활동 OB), ob(OB).");
+export const positionTitle = z
+  .enum(["president", "vice_president", "tech"])
+  .describe("직책: president(회장), vice_president(부회장), tech(기술학술부장).");
+
+/** A list typed as a JSON array or as one string split by commas ("홍길동, 김철수"). */
 export const list = (description: string) =>
   z.union([z.array(z.string().min(1)).min(1), z.string().min(1)]).describe(description);
 
@@ -49,7 +63,7 @@ export const list = (description: string) =>
  * member, so a typo is refused rather than becoming a stranger.
  */
 export const guests = list(
-  "명단에 없는 사람(다른 학회 참가자, 탈회한 사람)의 이름 목록. 회원과 이어지지 않고 이름으로만 남습니다.",
+  "명단에 없는 참가자(타 학회 참가자, 탈회자)의 이름 목록. 회원과 연결하지 않고 이름만 저장합니다.",
 );
 
 /**
@@ -59,24 +73,20 @@ export const guests = list(
  */
 export const memberSelector = {
   members: list(
-    '회원 목록: 이름이나 id. 같은 이름이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. generation·grade·all과 함께 쓰지 않습니다.',
+    '회원 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. generation, grade, all과 함께 사용할 수 없습니다.',
   ).optional(),
   generation: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe("이 기수 전원. members 대신 씁니다. 8기면 8."),
-  grade: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("이 등급 전원: 주니어, 시니어, 활동OB, OB (junior, senior, active_ob, ob도 됩니다)."),
+    .describe("해당 기수 전원을 선택합니다. members와 함께 사용할 수 없습니다. 예: 8."),
+  grade: grade.optional().describe("해당 등급 전원을 선택합니다: junior, senior, active_ob, ob."),
   include_ob: z
     .boolean()
     .optional()
-    .describe("generation이나 all로 고를 때 OB도 넣을지. 기본은 빼기."),
-  all: z.boolean().optional().describe("활동 중인 회원 전원. 정말 모두일 때만 true."),
+    .describe("generation 또는 all로 선택할 때 OB 포함 여부. 기본값 false."),
+  all: z.boolean().optional().describe("활동 중인 회원 전원을 선택합니다."),
 };
 
 /** Every write takes it: the plan comes back and nothing is kept. */
@@ -84,7 +94,7 @@ export const dryRun = z
   .boolean()
   .optional()
   .describe(
-    "true면 바뀔 내용만 보여 주고 아무것도 저장하지 않습니다. 쓰기 전에 먼저 이렇게 실행해 계획을 보여 주세요.",
+    "변경 내용만 반환하고 저장하지 않습니다. 쓰기 연산은 저장 전에 이 옵션으로 변경 계획을 확인합니다.",
   );
 
 /**
@@ -95,12 +105,12 @@ export const dryRun = z
 export const uploadItem = (description: string) =>
   z
     .object({
-      name: z.string().min(1).describe("파일 이름, 확장자까지. 예: slides.pdf."),
+      name: z.string().min(1).describe("확장자를 포함한 파일 이름. 예: slides.pdf."),
       bytes: z.number().int().positive().describe("파일 크기(바이트)."),
       path: z
         .string()
         .min(1)
         .optional()
-        .describe("dry run이 준 path. 파일을 올린 뒤 실제로 저장할 때만 넣습니다."),
+        .describe("dry run이 반환한 path. 파일 업로드 후 저장할 때만 지정합니다."),
     })
     .describe(description);

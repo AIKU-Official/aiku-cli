@@ -220,23 +220,23 @@ impl Field {
         }
     }
 
-    /// A short Korean name for the type, shown in help and in the form.
+    /// A short lowercase English name for the type, shown in help and in the form.
     pub fn type_label(&self) -> String {
         if !self.choices.is_empty() {
-            return "선택".into();
+            return "choice".into();
         }
         label_of(&self.kind, self.format.as_deref())
     }
 
     /// Reads what was typed for an array: a JSON array, or items split by commas
-    /// ("이찬, 김용주"), each read as the array's item. Empty pieces are dropped.
+    /// ("홍길동, 김철수"), each read as the array's item. Empty pieces are dropped.
     pub fn parse_list(&self, raw: &str) -> Result<Vec<Value>, String> {
         let raw = raw.trim();
         if raw.starts_with('[') {
             return match serde_json::from_str(raw) {
                 Ok(Value::Array(items)) => Ok(items),
-                Ok(_) => Err("JSON 배열을 넣어 주세요".to_string()),
-                Err(err) => Err(format!("JSON으로 읽지 못했습니다: {err}")),
+                Ok(_) => Err("JSON 배열이어야 합니다".to_string()),
+                Err(err) => Err(format!("JSON 형식이 유효하지 않습니다: {err}")),
             };
         }
         raw.split(',')
@@ -278,14 +278,14 @@ impl Field {
 fn label_of(kind: &Kind, format: Option<&str>) -> String {
     match kind {
         Kind::String if format == Some("uuid") => "id".into(),
-        Kind::String if format == Some("date") => "날짜".into(),
-        Kind::String => "글".into(),
-        Kind::Integer => "정수".into(),
-        Kind::Number => "수".into(),
-        Kind::Boolean => "예/아니오".into(),
-        Kind::Json => "JSON".into(),
-        Kind::File => "파일".into(),
-        Kind::Array(item) => format!("{} 여러 개", label_of(item, None)),
+        Kind::String if format == Some("date") => "date".into(),
+        Kind::String => "text".into(),
+        Kind::Integer => "integer".into(),
+        Kind::Number => "number".into(),
+        Kind::Boolean => "true|false".into(),
+        Kind::Json => "json".into(),
+        Kind::File => "file".into(),
+        Kind::Array(item) => format!("{}[]", label_of(item, None)),
     }
 }
 
@@ -304,21 +304,21 @@ fn parse_kind(kind: &Kind, raw: &str) -> Result<Value, String> {
             .trim()
             .parse::<i64>()
             .map(|n| Value::Number(n.into()))
-            .map_err(|_| "정수를 넣어 주세요".to_string()),
+            .map_err(|_| "정수여야 합니다".to_string()),
         Kind::Number => raw
             .trim()
             .parse::<f64>()
             .ok()
             .and_then(Number::from_f64)
             .map(Value::Number)
-            .ok_or_else(|| "수를 넣어 주세요".to_string()),
+            .ok_or_else(|| "숫자여야 합니다".to_string()),
         Kind::Boolean => match raw.trim().to_ascii_lowercase().as_str() {
             "true" | "yes" | "y" | "1" | "예" => Ok(Value::Bool(true)),
             "false" | "no" | "n" | "0" | "아니오" => Ok(Value::Bool(false)),
-            _ => Err("true 또는 false를 넣어 주세요".to_string()),
+            _ => Err("true 또는 false여야 합니다".to_string()),
         },
         Kind::Json | Kind::Array(_) => {
-            serde_json::from_str(raw).map_err(|err| format!("JSON으로 읽지 못했습니다: {err}"))
+            serde_json::from_str(raw).map_err(|err| format!("JSON 형식이 유효하지 않습니다: {err}"))
         }
     }
 }
@@ -346,7 +346,7 @@ mod tests {
                 "generation": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991_i64 },
                 "within": { "type": "number", "minimum": 0, "maximum": 20 },
                 "include_ob": { "type": "boolean" },
-                "status": { "type": "string", "enum": ["출석", "지각", "결석"] },
+                "status": { "type": "string", "enum": ["present", "late", "absent"] },
                 "session": { "type": "string", "format": "uuid" },
                 "tags": { "type": "array", "items": { "type": "string" } },
                 "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(fields[1].kind, Kind::Integer);
         assert_eq!(fields[1].maximum, None, "MAX_SAFE_INTEGER is no real bound");
         assert_eq!(fields[3].flag(), "include-ob");
-        assert_eq!(fields[4].choices, ["출석", "지각", "결석"]);
+        assert_eq!(fields[4].choices, ["present", "late", "absent"]);
         assert_eq!(fields[5].type_label(), "id");
         assert_eq!(fields[6].kind, Kind::Array(Box::new(Kind::String)));
         assert_eq!(fields[7].kind, Kind::String);
@@ -399,13 +399,13 @@ mod tests {
     fn parses_values_with_korean_errors() {
         let fields = fields(&schema());
         assert_eq!(fields[1].parse("8"), Ok(json!(8)));
-        assert_eq!(fields[1].parse("8기"), Err("정수를 넣어 주세요".into()));
+        assert_eq!(fields[1].parse("8기"), Err("정수여야 합니다".into()));
         assert_eq!(fields[2].parse("21"), Err("20 이하여야 합니다".into()));
         assert_eq!(fields[3].parse("false"), Ok(json!(false)));
         assert!(fields[4]
-            .parse("조퇴")
+            .parse("결석")
             .unwrap_err()
-            .contains("출석, 지각, 결석"));
+            .contains("present, late, absent"));
         assert_eq!(fields[6].parse("a"), Ok(json!("a")));
     }
 
@@ -415,21 +415,21 @@ mod tests {
         let members = &fields[8];
         assert_eq!(members.kind, Kind::Array(Box::new(Kind::String)));
         assert_eq!(members.description.as_deref(), Some("회원 목록."));
-        assert_eq!(members.type_label(), "글 여러 개");
+        assert_eq!(members.type_label(), "text[]");
         assert_eq!(
-            members.parse_list("이찬, 김용주,,박민수 "),
-            Ok(vec![json!("이찬"), json!("김용주"), json!("박민수")])
+            members.parse_list("홍길동, 김철수,,박민수 "),
+            Ok(vec![json!("홍길동"), json!("김철수"), json!("박민수")])
         );
         assert_eq!(
-            members.parse_list(r#"["이찬(7)", "김용주"]"#),
-            Ok(vec![json!("이찬(7)"), json!("김용주")])
+            members.parse_list(r#"["홍길동(7)", "김철수"]"#),
+            Ok(vec![json!("홍길동(7)"), json!("김철수")])
         );
         assert_eq!(
             fields[9].kind,
             Kind::Json,
             "an array or a number is no list"
         );
-        assert_eq!(fields[1].parse_list("x").unwrap_err(), "정수를 넣어 주세요");
+        assert_eq!(fields[1].parse_list("x").unwrap_err(), "정수여야 합니다");
     }
 
     #[test]

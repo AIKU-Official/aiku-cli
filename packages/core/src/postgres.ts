@@ -22,7 +22,7 @@ export function assertLocalDatabase(url: string): void {
   if (!isLocalDatabase(url)) {
     throw new OpError(
       "OPS_FORBIDDEN",
-      "지금은 로컬 Supabase 스택에만 연결합니다. 운영 데이터베이스는 aiku.kr에 로그인해서 씁니다.",
+      "로컬 Supabase 스택에만 연결할 수 있습니다. 운영 데이터베이스는 aiku.kr 로그인을 통해 접근합니다.",
     );
   }
 }
@@ -51,7 +51,7 @@ export type AgentConnection = {
 
 const checkActor = (actor: string) => {
   if (!UUID.test(actor)) {
-    throw new OpError("OPS_INVALID_ARGS", "실행하는 사람(actor)은 회원 id(uuid)로 주세요.");
+    throw new OpError("OPS_INVALID_ARGS", "실행 주체(actor)는 회원 id(uuid)여야 합니다.");
   }
 };
 

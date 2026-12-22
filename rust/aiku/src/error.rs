@@ -48,26 +48,26 @@ impl Failure {
     pub fn sign_in_first() -> Self {
         Failure::new(
             code::UNAUTHENTICATED,
-            "먼저 `aiku login`으로 로그인하세요. aiku.kr에 로그인한 브라우저에서 연결을 허용하면 됩니다.",
+            "로그인이 필요합니다. `aiku login`을 실행한 후 브라우저에서 연결을 승인하세요.",
         )
     }
 
     pub fn sign_in_again() -> Self {
         Failure::new(
             code::UNAUTHENTICATED,
-            "로그인이 만료되었습니다. `aiku login`으로 다시 로그인하세요.",
+            "로그인이 만료되었습니다. `aiku login`으로 재인증하세요.",
         )
     }
 
     pub fn network(err: impl fmt::Display) -> Self {
         Failure::new(
             code::NETWORK,
-            format!("서버에 연결하지 못했습니다. 인터넷 연결이나 AIKU_URL을 확인하세요. ({err})"),
+            format!("서버에 연결할 수 없습니다. 네트워크 연결 또는 AIKU_URL을 확인하세요. ({err})"),
         )
     }
 
     pub fn local(err: impl fmt::Display) -> Self {
-        Failure::new(code::LOCAL, format!("파일을 다루지 못했습니다: {err}"))
+        Failure::new(code::LOCAL, format!("파일을 처리할 수 없습니다: {err}"))
     }
 
     /// Reads `{ error: { code, detail } }`; anything else becomes a network failure with
@@ -78,11 +78,13 @@ impl Failure {
         let detail = error.and_then(|e| e.get("detail")).and_then(Value::as_str);
         match (code, detail) {
             (Some(code), Some(detail)) => Failure::new(code, detail),
-            (Some(code), None) => Failure::new(code, format!("서버가 {status} 오류로 답했습니다.")),
+            (Some(code), None) => {
+                Failure::new(code, format!("서버가 오류를 반환했습니다 (HTTP {status})."))
+            }
             _ if status == 401 => Failure::sign_in_again(),
             _ => Failure::new(
                 code::NETWORK,
-                format!("서버가 알 수 없는 답을 보냈습니다 (HTTP {status})."),
+                format!("서버가 유효하지 않은 응답을 반환했습니다 (HTTP {status})."),
             ),
         }
     }

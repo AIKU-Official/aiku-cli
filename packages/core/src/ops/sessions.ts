@@ -6,11 +6,16 @@ import { kind, number, rpc, season } from "../fields";
 export const sessionsOps = [
   defineOp({
     name: "sessions.list",
-    summary: "시즌의 일정(세션, 행사, 학사일정, 공지)을 날짜순으로 보고, 출결 집계도 함께 봅니다.",
+    summary:
+      "시즌의 일정(세션, 행사, 학사일정, 공지)을 날짜순으로 조회합니다. 출결 집계를 포함합니다.",
     capability: "sessions:read",
     risk: "read",
     input: z.object({ season, kind, number }),
     rpc: rpc("sessions_list"),
-    examples: ["이번 시즌 세미나 일정", "26-여름 DeepIntoDeep 출결 현황"],
+    examples: [
+      "aiku sessions list --kind seminar",
+      "aiku sessions list --season 26-summer --kind deepintodeep",
+    ],
+    requests: ["이번 시즌 세미나 일정", "26-여름 DeepIntoDeep 출결 현황"],
   }),
 ] as const;

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
-use support::{Mock, Options};
+use support::{Mock, Options, CATALOG};
 
 struct Env {
     dir: tempfile::TempDir,
@@ -130,7 +130,7 @@ fn login_honours_slow_down_and_reports_a_refusal() {
     assert_eq!(output.status.code(), Some(3));
     let answer: Value = serde_json::from_str(stdout(&output).trim()).unwrap();
     assert_eq!(answer["error"]["code"], "CLI_LOGIN_FAILED");
-    assert!(answer["error"]["detail"].as_str().unwrap().contains("거절"));
+    assert!(answer["error"]["detail"].as_str().unwrap().contains("거부"));
     assert!(!env.credentials().exists());
     mock.stop();
 }
@@ -221,26 +221,26 @@ fn usage_errors_are_korean() {
     let output = env.run(&["members", "find"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("꼭 줘야 하는 값이 빠졌습니다: --query"),
+        stderr(&output).contains("필수 인자가 누락되었습니다: --query"),
         "{}",
         stderr(&output)
     );
     let output = env.run(&["members", "roster", "--grade", "freshman"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("junior, senior, ob"),
+        stderr(&output).contains("junior, senior, active_ob, ob"),
         "{}",
         stderr(&output)
     );
     let output = env.run(&["members", "find", "--query", "a", "--generation", "여덟"]);
     assert!(
-        stderr(&output).contains("정수를 넣어 주세요"),
+        stderr(&output).contains("정수여야 합니다"),
         "{}",
         stderr(&output)
     );
     let output = env.run(&["memers"]);
     assert!(
-        stderr(&output).contains("혹시 `members`"),
+        stderr(&output).contains("유사한 이름: `members`"),
         "{}",
         stderr(&output)
     );
@@ -258,7 +258,10 @@ fn help_lists_allowed_commands_and_works_offline_from_the_cache() {
         "{out}"
     );
     assert!(!out.contains("access"), "forbidden areas are hidden: {out}");
-    assert!(out.contains("권한이 없는 명령 2개는 숨겼습니다"), "{out}");
+    assert!(
+        out.contains("권한이 없는 명령 2개는 표시하지 않습니다"),
+        "{out}"
+    );
     let output = env.run(&["points", "--help"]);
     assert!(
         stdout(&output).contains("entries"),
@@ -272,7 +275,7 @@ fn help_lists_allowed_commands_and_works_offline_from_the_cache() {
     assert!(output.status.success(), "{}", stderr(&output));
     let out = stdout(&output);
     assert!(out.contains("--query") && out.contains("(필수)"), "{out}");
-    assert!(out.contains("김씨 성 가진 8기 찾아줘"), "{out}");
+    assert!(out.contains("aiku members find --query \"홍\""), "{out}");
 }
 
 #[test]
@@ -336,13 +339,13 @@ fn writes_ask_first_and_run_with_yes() {
         "--member",
         "홍길동",
         "--status",
-        "지각",
+        "late",
     ];
     let output = env.run(&args);
     assert_eq!(output.status.code(), Some(9));
     let err = stderr(&output);
     assert!(
-        err.contains("보낼 내용") && err.contains("status   지각"),
+        err.contains("요청 인자") && err.contains("status   late"),
         "{err}"
     );
     assert!(err.contains("--yes"), "{err}");
@@ -368,7 +371,7 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
         "points",
         "add",
         "--members",
-        "이찬, 김용주",
+        "홍길동, 김철수",
         "--members",
         "박민수",
         "--points",
@@ -383,9 +386,12 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
     let err = stderr(&output);
     assert!(err.contains("미리보기"), "{err}");
     assert!(err.contains("대상 3명"), "{err}");
-    assert!(err.contains("이찬(7기), 김용주(7기), 박민수(7기)"), "{err}");
     assert!(
-        err.contains("바뀔 행 4개 (point_event_members, point_events)"),
+        err.contains("홍길동(7기), 김철수(7기), 박민수(7기)"),
+        "{err}"
+    );
+    assert!(
+        err.contains("변경 행 4개 (point_event_members, point_events)"),
         "{err}"
     );
     assert!(err.contains("--yes"), "{err}");
@@ -394,7 +400,7 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
         assert_eq!(calls.len(), 1, "only the dry run is sent");
         assert_eq!(
             calls[0].1,
-            json!({ "members": ["이찬", "김용주", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
+            json!({ "members": ["홍길동", "김철수", "박민수"], "points": -1.0, "title": "지각", "dry_run": true })
         );
     }
 
@@ -405,7 +411,7 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(
         stdout(&output)
-            .contains("되돌리려면: aiku history undo --batch 00000000-0000-4000-8000-0000000bbbbb"),
+            .contains("되돌리기: aiku history undo --batch 00000000-0000-4000-8000-0000000bbbbb"),
         "{}",
         stdout(&output)
     );
@@ -425,7 +431,7 @@ fn a_write_with_a_dry_run_shows_the_database_plan_first() {
         "{}",
         stdout(&output)
     );
-    assert!(!stdout(&output).contains("되돌리려면"));
+    assert!(!stdout(&output).contains("되돌리기"));
     {
         let calls = &mock.state().calls;
         assert_eq!(calls.len(), 3);
@@ -451,7 +457,7 @@ fn points_reset_needs_a_season_and_shows_how_many_members_it_reaches() {
         .lines()
         .find(|line| line.trim_start().starts_with("count"));
     assert!(count.is_some_and(|line| line.contains("25")), "{err}");
-    assert!(err.contains("바뀔 행 9개"), "{err}");
+    assert!(err.contains("변경 행 9개"), "{err}");
     assert_eq!(
         mock.state().calls,
         [(
@@ -463,7 +469,7 @@ fn points_reset_needs_a_season_and_shows_how_many_members_it_reaches() {
     let output = env.run(&["points", "reset", "--through", "26-2", "--yes"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(
-        stdout(&output).contains("되돌리려면: aiku history undo --batch"),
+        stdout(&output).contains("되돌리기: aiku history undo --batch"),
         "{}",
         stdout(&output)
     );
@@ -529,7 +535,7 @@ fn bare_aiku_outside_a_terminal_prints_help() {
     let env = Env::signed_in(&mock);
     let output = env.run(&[]);
     assert!(output.status.success());
-    assert!(stdout(&output).contains("사용법: aiku [옵션] [명령]"));
+    assert!(stdout(&output).contains("사용법: aiku [options] [command]"));
     let output = env.run(&["--version"]);
     assert_eq!(
         stdout(&output).trim(),
@@ -571,7 +577,7 @@ fn files_go_to_the_bucket_after_the_preview_and_the_real_run_names_them() {
     assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
     let err = stderr(&output);
     assert!(err.contains("미리보기"), "{err}");
-    assert!(err.contains("올릴 파일 2개"), "{err}");
+    assert!(err.contains("업로드 파일 2개"), "{err}");
     assert!(err.contains("a.pdf  68 KB"), "{err}");
     assert!(err.contains("b final.pdf  14 B"), "{err}");
     assert!(
@@ -598,12 +604,12 @@ fn files_go_to_the_bucket_after_the_preview_and_the_real_run_names_them() {
     let output = env.run(&with_yes);
     assert!(output.status.success(), "{}", stderr(&output));
     let err = stderr(&output);
-    assert!(err.contains("올림 1/2  a.pdf  68 KB"), "{err}");
-    assert!(err.contains("올림 2/2  b final.pdf  14 B"), "{err}");
-    assert!(err.contains("파일 2개를 올렸습니다"), "{err}");
+    assert!(err.contains("완료 1/2  a.pdf  68 KB"), "{err}");
+    assert!(err.contains("완료 2/2  b final.pdf  14 B"), "{err}");
+    assert!(err.contains("파일 2개를 업로드했습니다"), "{err}");
     assert!(
         stdout(&output)
-            .contains("되돌리려면: aiku history undo --batch 00000000-0000-4000-8000-0000000ccccc"),
+            .contains("되돌리기: aiku history undo --batch 00000000-0000-4000-8000-0000000ccccc"),
         "{}",
         stdout(&output)
     );
@@ -692,7 +698,7 @@ fn a_missing_file_stops_before_anything_is_sent() {
         "--yes",
     ]);
     assert!(
-        stderr(&output).contains("파일이 아닙니다"),
+        stderr(&output).contains("일반 파일이 아닙니다"),
         "{}",
         stderr(&output)
     );
@@ -721,10 +727,10 @@ fn a_failed_upload_names_the_file_and_saves_nothing() {
     let err = stderr(&output);
     assert!(err.contains("CLI_UPLOAD"), "{err}");
     assert!(
-        err.contains("파일을 올리지 못했습니다: broken.pdf (HTTP 403)"),
+        err.contains("파일을 업로드하지 못했습니다: broken.pdf (HTTP 403)"),
         "{err}"
     );
-    assert!(err.contains("아무것도 저장하지 않았습니다"), "{err}");
+    assert!(err.contains("저장하지 않았습니다"), "{err}");
     let s = mock.state();
     assert_eq!(s.uploads.len(), 1, "the file before it went up");
     assert_eq!(s.calls.len(), 1, "only the dry run; no real run");
@@ -739,9 +745,12 @@ fn project_files_take_one_presentation_none_to_clear_and_many_pictures() {
     let project = "00000000-0000-4000-8000-0000000000bb";
     let output = env.run(&["projects", "files-set", "--help"]);
     let out = stdout(&output);
-    assert!(out.contains("--presentation <파일>"), "{out}");
-    assert!(out.contains("none이면 지금 파일을 뺍니다"), "{out}");
-    assert!(out.contains("--images-add <파일 여러 개>"), "{out}");
+    assert!(out.contains("--presentation <file>"), "{out}");
+    assert!(
+        out.contains("none을 지정하면 기존 파일을 제거합니다"),
+        "{out}"
+    );
+    assert!(out.contains("--images-add <file[]>"), "{out}");
 
     let photo = file(&env, "photo.png", &[0x89, b'P', b'N', b'G', 0, 1, 2]);
     let output = env.run(&[
@@ -794,4 +803,20 @@ fn project_files_take_one_presentation_none_to_clear_and_many_pictures() {
         .ends_with("-slides.pdf"));
     drop(s);
     mock.stop();
+}
+
+#[test]
+fn every_example_is_a_command_that_parses() {
+    let catalog = aiku::catalog::Catalog::parse(serde_json::from_str(CATALOG).unwrap()).unwrap();
+    for op in &catalog.operations {
+        for example in &op.examples {
+            let words = aiku::tui::prompt::split(example).unwrap();
+            let matches = aiku::cli::build(Some(&catalog))
+                .try_get_matches_from(&words)
+                .unwrap_or_else(|err| panic!("{example}: {err}"));
+            let (command, leaf) = aiku::cli::command_path(&matches);
+            assert_eq!(command, op.command, "{example}");
+            aiku::cli::args_from(leaf, op).unwrap();
+        }
+    }
 }

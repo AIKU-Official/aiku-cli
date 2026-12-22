@@ -53,7 +53,7 @@ describe("aiku", () => {
       "--season",
       "26-2",
       "--kind",
-      "세미나",
+      "seminar",
       "--within",
       "2",
       "--json",
@@ -61,7 +61,7 @@ describe("aiku", () => {
     expect(calls).toEqual([
       {
         op: "points.at_risk",
-        args: { season: "26-2", kind: "세미나", within: 2 },
+        args: { season: "26-2", kind: "seminar", within: 2 },
         connection: expect.objectContaining({
           local: true,
           as: "00000000-0000-4000-8000-000000000001",

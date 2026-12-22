@@ -42,8 +42,12 @@ pub struct Operation {
     pub risk: String,
     #[serde(default = "yes")]
     pub allowed: bool,
+    /// Command lines that run it, shown in the help and on the screen.
     #[serde(default)]
     pub examples: Vec<String>,
+    /// Requests in plain Korean it answers; the screen's search reads them too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requests: Vec<String>,
     #[serde(default)]
     pub input: Value,
     /// The arguments that hold files to upload (talk PDFs, project slides and pictures).
@@ -111,7 +115,10 @@ pub struct Catalog {
 impl Catalog {
     pub fn parse(body: Value) -> Result<Catalog, Failure> {
         let mut catalog: Catalog = serde_json::from_value(body).map_err(|err| {
-            Failure::new(code::NETWORK, format!("연산 목록을 읽지 못했습니다: {err}"))
+            Failure::new(
+                code::NETWORK,
+                format!("연산 목록을 해석할 수 없습니다: {err}"),
+            )
         })?;
         // Two or three words each; anything else cannot become a command.
         catalog
@@ -208,7 +215,10 @@ pub fn load(session: &mut Session, policy: Policy) -> Result<Loaded, Failure> {
             // A 304 without a cache to match: ask again without the tag.
             match session.catalog(None)? {
                 CatalogAnswer::Fresh { etag, body } => store(session, base, member_id, etag, body),
-                _ => Err(Failure::new(code::NETWORK, "연산 목록을 받지 못했습니다.")),
+                _ => Err(Failure::new(
+                    code::NETWORK,
+                    "연산 목록을 조회할 수 없습니다.",
+                )),
             }
         }
         Ok(CatalogAnswer::Fresh { etag, body }) => store(session, base, member_id, etag, body),

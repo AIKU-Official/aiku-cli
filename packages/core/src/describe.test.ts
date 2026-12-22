@@ -17,7 +17,9 @@ describe("describeCatalog", () => {
       command: ["members", "find"],
       capability: "members:read",
       risk: "read",
+      requests: ["김씨 성 가진 8기 찾아줘"],
     });
+    expect(find.examples[0]).toBe('aiku members find --query "홍"');
     expect(find.input).toMatchObject({
       $schema: "https://json-schema.org/draft/2020-12/schema",
       type: "object",

@@ -16,7 +16,10 @@ export type OpDescription = {
   summary: string;
   capability: string;
   risk: OpRisk;
+  /** Command lines, for the CLI's help. */
   examples: readonly string[];
+  /** Requests in plain language, for an agent choosing a tool. */
+  requests: readonly string[];
   /** The arguments, from the operation's zod schema. */
   input: JsonSchema;
   /** The arguments that carry files to upload; absent when it takes none. */
@@ -33,6 +36,7 @@ export function describeOp(op: Op): OpDescription {
     capability: op.capability,
     risk: op.risk,
     examples: op.examples ?? [],
+    requests: op.requests ?? [],
     // "input": what a caller may send, so fields with defaults stay optional.
     input: z.toJSONSchema(op.input, { target: "draft-2020-12", io: "input" }) as JsonSchema,
     ...(op.uploads?.length ? { uploads: op.uploads.map((upload) => ({ ...upload })) } : {}),

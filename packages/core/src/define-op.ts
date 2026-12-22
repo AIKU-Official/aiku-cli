@@ -41,8 +41,13 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
   input: Input;
   /** The function in the database's ops schema that runs it: ops.<rpc>(actor, args). */
   rpc: string;
-  /** Requests in plain language this operation answers, to help an agent pick it. */
+  /**
+   * Command lines that run it, `aiku attendance set …`, as the CLI's help shows them.
+   * Everything but quoted text a person types (a name, a title) is lowercase English.
+   */
   examples?: readonly string[];
+  /** Requests in plain language this operation answers, to help an agent pick it. */
+  requests?: readonly string[];
   /** The arguments that carry files, when it takes any. */
   uploads?: readonly OpUpload[];
 };

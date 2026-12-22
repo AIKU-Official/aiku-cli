@@ -85,7 +85,7 @@ export function toOpError(error: unknown): OpError {
   if (code === "40001") {
     return new OpError(
       "OPS_INVALID_ARGS",
-      "그 뒤에 다른 변경이 같은 행을 다시 바꿔서 되돌릴 수 없습니다. 나중 변경부터 먼저 되돌려 주세요.",
+      "이후의 변경이 같은 행을 수정하여 되돌릴 수 없습니다. 최근 변경부터 되돌려야 합니다.",
       { cause: error },
     );
   }
@@ -97,19 +97,19 @@ export function toOpError(error: unknown): OpError {
     return new OpError("OPS_INVALID_ARGS", databaseText(error), { cause: error });
   }
   if (code === "42501") {
-    return new OpError("OPS_FORBIDDEN", "데이터베이스가 이 요청을 거절했습니다.", { cause: error });
+    return new OpError("OPS_FORBIDDEN", "데이터베이스가 요청을 거부했습니다.", { cause: error });
   }
   if (code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "CONNECT_TIMEOUT") {
     return new OpError(
       "OPS_UNAVAILABLE",
-      "데이터베이스에 연결하지 못했습니다. 로컬 스택이 켜져 있는지 확인하세요.",
+      "데이터베이스에 연결하지 못했습니다. 로컬 스택의 실행 상태를 확인하세요.",
       { cause: error },
     );
   }
   if (code === "28P01") {
     return new OpError(
       "OPS_UNAVAILABLE",
-      "aiku_agent 비밀번호가 맞지 않습니다. aiku-page에서 pnpm db:agent:local을 다시 실행하세요.",
+      "aiku_agent 비밀번호가 일치하지 않습니다. aiku-page에서 pnpm db:agent:local을 다시 실행하세요.",
       { cause: error },
     );
   }

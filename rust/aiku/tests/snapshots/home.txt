@@ -8,21 +8,21 @@
 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ╭ 명령 ────────────────────────────╮ ╭ 설명 ───────────────────────────────────────────────────────────────╮
- │ 찾기  / 를 누르고 입력           │ │ aiku seasons resolve   읽기                                         │
+ │ 검색  / 키로 시작                │ │ aiku seasons resolve   읽기                                         │
  │                                  │ │                                                                     │
- │ ▾ seasons                     1  │ │ 시즌의 기간, 그 시즌이 함께 세는 활동 점수 기간, 활동 점수를 세는   │
- │     resolve                      │ │ 시즌인지(counts_points)를 알려 줍니다.                              │
+ │ ▾ seasons                     1  │ │ 시즌의 기간, 해당 시즌이 속한 활동 점수 집계 기간, 활동 점수 집계   │
+ │     resolve                      │ │ 여부(counts_points)를 조회합니다.                                   │
  │ ▾ members                     3  │ │                                                                     │
  │     find                         │ │ 인자                                                                │
- │     get                          │ │   --season  글                                                      │
- │     roster                       │ │       시즌: 26-1, 26-여름, 26-2, 26-겨울 (26-S, 2026-W도 됩니다).   │
- │ ▾ sessions                    1  │ │       빼면 오늘이 속한 시즌.                                        │
- │     list                         │ │                                                                     │
- │ ▾ attendance                  2  │ │ 이럴 때 씁니다                                                      │
- │     get                          │ │   “이번 시즌은 언제까지야?”                                         │
+ │     get                          │ │   --season  text                                                    │
+ │     roster                       │ │       시즌: 26-1, 26-summer, 26-2, 26-winter. 생략 시 현재 시즌.    │
+ │ ▾ sessions                    1  │ │                                                                     │
+ │     list                         │ │ 사용 예시                                                           │
+ │ ▾ attendance                  2  │ │   aiku seasons resolve                                              │
+ │     get                          │ │   aiku seasons resolve --season 26-summer                           │
  │     set                          │ │                                                                     │
- │ ▾ points                      4  │ │ 입력창에 바로 칠 수 있습니다: seasons resolve                       │
- │     summary                      │ │ 목록에서 Enter를 누르면 인자를 넣는 양식이 열립니다.                │
+ │ ▾ points                      4  │ │ 입력창에 직접 입력할 수 있습니다: seasons resolve                   │
+ │     summary                      │ │ 목록에서 Enter를 누르면 인자 입력 양식이 열립니다.                  │
  │     add                          │ │                                                                     │
  │     reset                        │ │                                                                     │
  │   ▾ entries                   1  │ │                                                                     │

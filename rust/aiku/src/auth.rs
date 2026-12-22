@@ -42,14 +42,14 @@ pub fn poll(
                 "access_denied" => {
                     return Err(Failure::new(
                         code::LOGIN_FAILED,
-                        "연결을 거절했습니다. 다시 하려면 `aiku login`을 실행하세요.",
+                        "연결이 거부되었습니다. `aiku login`으로 다시 시도할 수 있습니다.",
                     ))
                 }
                 other => {
                     let more = description.map(|d| format!(": {d}")).unwrap_or_default();
                     return Err(Failure::new(
                         code::LOGIN_FAILED,
-                        format!("로그인하지 못했습니다 ({other}{more})."),
+                        format!("로그인에 실패했습니다 ({other}{more})."),
                     ));
                 }
             },
@@ -64,7 +64,7 @@ pub fn poll(
 fn expired() -> Failure {
     Failure::new(
         code::LOGIN_FAILED,
-        "코드가 만료되었습니다. `aiku login`을 다시 실행하세요.",
+        "코드가 만료되었습니다. `aiku login`으로 다시 시도할 수 있습니다.",
     )
 }
 
@@ -125,7 +125,7 @@ pub fn login(options: &LoginOptions) -> Result<Actor, Failure> {
         out,
         "  {}",
         term::paint(
-            "브라우저에서 아래 코드가 보이는지 확인하고 연결을 누르세요.",
+            "브라우저에 표시된 코드가 아래 코드와 일치하는지 확인한 후 연결을 승인하세요.",
             muted
         )
     );
@@ -148,9 +148,9 @@ pub fn login(options: &LoginOptions) -> Result<Actor, Failure> {
         && std::env::var_os("AIKU_NO_BROWSER").is_none()
         && webbrowser::open(&url).is_ok();
     let note = if opened {
-        "브라우저를 열었습니다. 열리지 않았다면 위 주소를 직접 여세요."
+        "브라우저를 열었습니다. 열리지 않은 경우 위 주소로 접속하세요."
     } else {
-        "위 주소를 브라우저에서 여세요. 휴대폰으로 열어도 됩니다."
+        "브라우저에서 위 주소로 접속하세요. 다른 기기에서도 승인할 수 있습니다."
     };
     let _ = writeln!(out, "  {}", term::paint(note, muted));
     let _ = out.flush();
@@ -172,7 +172,7 @@ pub fn login(options: &LoginOptions) -> Result<Actor, Failure> {
                 "\r  {} {}  ",
                 term::paint(FRAMES[frame % FRAMES.len()], accent),
                 term::paint(
-                    &format!("연결을 기다리는 중… {}:{:02} 남음", left / 60, left % 60),
+                    &format!("승인 대기 중… {}:{:02} 남음", left / 60, left % 60),
                     muted
                 )
             );
@@ -220,10 +220,7 @@ pub fn login(options: &LoginOptions) -> Result<Actor, Failure> {
     let _ = writeln!(
         out,
         "  {}",
-        term::paint(
-            "`aiku`로 명령 화면을 열거나 `aiku --help`로 명령을 보세요.",
-            muted
-        )
+        term::paint("명령 화면: aiku   명령 목록: aiku --help", muted)
     );
     let _ = out.flush();
     Ok(actor)

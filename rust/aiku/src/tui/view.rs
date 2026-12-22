@@ -34,7 +34,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         let text = vec![
             Line::styled("창이 너무 작습니다", app.theme.bold()),
             Line::styled(
-                format!("{MIN_WIDTH}×{MIN_HEIGHT} 이상으로 키워 주세요"),
+                format!("{MIN_WIDTH}×{MIN_HEIGHT} 이상이어야 합니다"),
                 app.theme.muted(),
             ),
         ];
@@ -283,18 +283,18 @@ fn draw_menu(frame: &mut Frame, app: &mut App, area: Rect) {
 
     let search_line = if app.focus == Focus::Search {
         Line::from(vec![
-            Span::styled("찾기 ", theme.accent().add_modifier(Modifier::BOLD)),
+            Span::styled("검색 ", theme.accent().add_modifier(Modifier::BOLD)),
             Span::raw(app.search.clone()),
             Span::styled("▏", theme.accent()),
         ])
     } else if app.search.is_empty() {
         Line::from(vec![
-            Span::styled("찾기 ", theme.muted()),
-            Span::styled(" / 를 누르고 입력", theme.muted()),
+            Span::styled("검색 ", theme.muted()),
+            Span::styled(" / 키로 시작", theme.muted()),
         ])
     } else {
         Line::from(vec![
-            Span::styled("찾기 ", theme.muted()),
+            Span::styled("검색 ", theme.muted()),
             Span::styled(app.search.clone(), theme.bold()),
             Span::styled(format!("  {}개", count_ops(&app.rows)), theme.muted()),
         ])
@@ -303,7 +303,7 @@ fn draw_menu(frame: &mut Frame, app: &mut App, area: Rect) {
 
     if app.rows.is_empty() {
         frame.render_widget(
-            Paragraph::new(Line::styled("맞는 명령이 없습니다.", theme.muted())),
+            Paragraph::new(Line::styled("일치하는 명령이 없습니다.", theme.muted())),
             list,
         );
         return;
@@ -444,7 +444,7 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
         }
         if !field.choices.is_empty() {
             lines.push(Line::styled(
-                format!("      고를 수 있는 값: {}", field.choices.join(", ")),
+                format!("      허용되는 값: {}", field.choices.join(", ")),
                 theme.muted(),
             ));
         }
@@ -452,11 +452,14 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
     if !op.examples.is_empty() {
         lines.push(Line::raw(""));
         lines.push(Line::styled(
-            "이럴 때 씁니다",
+            "사용 예시",
             theme.teal().add_modifier(Modifier::BOLD),
         ));
         for example in &op.examples {
-            lines.push(Line::raw(format!("  “{example}”")));
+            for (i, piece) in wrap(example, width.saturating_sub(4)).iter().enumerate() {
+                let indent = if i == 0 { "  " } else { "    " };
+                lines.push(Line::raw(format!("{indent}{piece}")));
+            }
         }
     }
     lines.push(Line::raw(""));
@@ -467,16 +470,16 @@ fn draw_detail(frame: &mut Frame, app: &App, area: Rect, index: usize) {
     } else if op.allowed {
         lines.push(Line::from(vec![
             Span::styled("입력창", theme.bold()),
-            Span::styled("에 바로 칠 수 있습니다: ", theme.muted()),
+            Span::styled("에 직접 입력할 수 있습니다: ", theme.muted()),
             Span::styled(example_line(op), theme.accent()),
         ]));
         lines.push(Line::from(vec![
             Span::styled("목록에서 Enter", theme.bold()),
-            Span::styled("를 누르면 인자를 넣는 양식이 열립니다.", theme.muted()),
+            Span::styled("를 누르면 인자 입력 양식이 열립니다.", theme.muted()),
         ]));
     } else {
         lines.push(Line::styled(
-            "지금 권한 단계로는 실행할 수 없는 명령입니다.",
+            "현재 권한 단계로 실행할 수 없는 명령입니다.",
             theme.muted(),
         ));
     }
@@ -552,7 +555,7 @@ fn draw_form(frame: &mut Frame, app: &App, area: Rect, index: usize, focused: bo
     lines.push(Line::raw(""));
     let mut cursor_line = 0usize;
     if form.fields.is_empty() {
-        lines.push(Line::styled("넣을 인자가 없습니다.", theme.muted()));
+        lines.push(Line::styled("인자가 없습니다.", theme.muted()));
         lines.push(Line::raw(""));
     }
     for (i, field) in form.fields.iter().enumerate() {
@@ -580,12 +583,10 @@ fn draw_form(frame: &mut Frame, app: &App, area: Rect, index: usize, focused: bo
         let choosing = field.kind == Kind::Boolean || !field.choices.is_empty();
         let shown = if value.is_empty() {
             if choosing {
-                "(고르지 않음)".to_string()
+                "(미지정)".to_string()
             } else {
                 String::new()
             }
-        } else if field.kind == Kind::Boolean {
-            if value == "true" { "예" } else { "아니오" }.to_string()
         } else {
             value.clone()
         };
@@ -654,7 +655,7 @@ fn draw_form(frame: &mut Frame, app: &App, area: Rect, index: usize, focused: bo
     let label = if running {
         format!(" {} 실행 중… ", app.spinner())
     } else if op.is_write() {
-        " 확인하고 실행 ".to_string()
+        " 확인 후 실행 ".to_string()
     } else {
         " 실행 ".to_string()
     };
@@ -747,15 +748,15 @@ fn draw_sign_in(frame: &mut Frame, app: &App, area: Rect) {
     let text = vec![
         Line::styled("로그인이 필요합니다", theme.bold()),
         Line::raw(""),
-        Line::raw("AIKU 명령은 aiku.kr에 로그인한 회원만 쓸 수 있습니다."),
-        Line::raw("Enter를 누르면 브라우저가 열리고 코드가 나옵니다."),
-        Line::raw("같은 코드인지 확인하고 연결을 누르세요."),
+        Line::raw("AIKU 명령은 aiku.kr에 로그인한 회원만 사용할 수 있습니다."),
+        Line::raw("Enter를 누르면 브라우저가 열리고 코드가 표시됩니다."),
+        Line::raw("코드가 일치하는지 확인한 후 연결을 승인하세요."),
         Line::raw(""),
         Line::from(vec![
             Span::styled(" Enter ", theme.pill(colors::GREEN)),
             Span::styled(" 로그인   ", theme.muted()),
             Span::styled("q", theme.bold()),
-            Span::styled(" 끝내기", theme.muted()),
+            Span::styled(" 종료", theme.muted()),
         ]),
     ];
     frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), inner);
@@ -787,7 +788,7 @@ fn draw_confirm(frame: &mut Frame, app: &App, body: Rect) {
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(border)
-        .title(Line::styled(" 실행할까요? ", theme.bold()))
+        .title(Line::styled(" 실행하시겠습니까? ", theme.bold()))
         .padding(Padding::new(2, 2, 1, 0));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
@@ -849,7 +850,7 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
         ));
     }
     let hints: &[(&str, &str)] = if !app.signed_in() {
-        &[("Enter", "로그인"), ("q", "끝내기")]
+        &[("Enter", "로그인"), ("q", "종료")]
     } else if app.confirm.is_some() {
         &[("y", "실행"), ("n", "취소")]
     } else {
@@ -860,10 +861,10 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
                 ("Enter", "실행"),
                 ("Esc", "목록"),
             ],
-            (Focus::Search, _) => &[("Enter", "목록으로"), ("Esc", "지우기")],
+            (Focus::Search, _) => &[("Enter", "목록"), ("Esc", "지우기")],
             (Focus::Pane, Pane::Form) => &[
-                ("↑↓", "칸"),
-                ("←→", "고르기"),
+                ("↑↓", "항목"),
+                ("←→", "선택"),
                 ("Enter", "다음·실행"),
                 ("Esc", "목록"),
             ],
@@ -871,9 +872,9 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
             _ => &[
                 ("↑↓", "이동"),
                 ("Enter", "열기"),
-                ("/", "찾기"),
+                ("/", "검색"),
                 ("Esc", "입력창"),
-                ("q", "끝내기"),
+                ("q", "종료"),
             ],
         }
     };
@@ -920,7 +921,7 @@ fn draw_prompt(frame: &mut Frame, app: &App, area: Rect) {
         let hint = if focused {
             "명령을 입력하세요 · 예: seasons resolve · help"
         } else {
-            "Esc 또는 Tab을 누르면 여기에 명령을 칠 수 있습니다"
+            "Esc 또는 Tab으로 명령 입력"
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![

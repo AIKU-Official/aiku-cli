@@ -100,20 +100,32 @@ OAuth 2.0 Device Authorization Grant를 사용합니다. 터미널에 출력된 
 ## › 사용법
 
 ```sh
-aiku <영역> [하위 영역] <동작> [옵션]
+aiku <area> [sub-area] <action> [options]
 ```
 
 ```sh
 aiku --help                                                          # 실행 가능한 명령 조회
-aiku members find --query 홍                                         # 회원 검색
-aiku members get --member 홍길동 --generation 8 --json               # JSON 출력
-aiku points at-risk --season 26-2 --kind 세미나                      # 재이수 기준 해당 회원 조회
+aiku members find --query "홍"                                       # 회원 검색
+aiku members get --member "홍길동" --generation 8 --json             # JSON 출력
+aiku points at-risk --season 26-2 --kind seminar                     # 재이수 기준 해당 회원 조회
 aiku points add --generation 7 --points -1 --title "세미나 무단 불참"   # 기수 단위 감점
 aiku points reset --through 26-2                                     # 26-2까지의 활동 점수 초기화
-aiku attendance set --season 26-2 --kind 세미나 --numbers 3-4 \
-  --members 홍길동,김철수 --status 인정결석 --reason 수업            # 복수 회차의 출결 변경
+aiku attendance set --season 26-2 --kind seminar --numbers 3-4 \
+  --members "홍길동, 김철수" --status excused_absent --reason "수업" # 복수 회차의 출결 변경
 aiku history undo --batch <id>                                       # 배치 롤백
 ```
+
+명령, 옵션, 선택 값은 모두 소문자 영어로 지정합니다. 이름, 제목, 사유 등 사용자가 입력하는 문자열은 예외입니다.
+
+| 인자                 | 값                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `season`, `through`  | `26-1`, `26-summer`, `26-2`, `26-winter`                                                                                                  |
+| `kind`               | `deepintodeep`, `juniormomentum`, `momentum`, `seminar`, `event`, `afterparty`, `conference`, `exchange`, `academic`, `holiday`, `notice` |
+| `status`             | `present`, `late`, `excused_late`, `absent`, `excused_absent`                                                                             |
+| `grade`, `set_grade` | `junior`, `senior`, `active_ob`, `ob`                                                                                                     |
+| `title` (직책)       | `president`, `vice_president`, `tech`                                                                                                     |
+| `track`, `tracks`    | `cv`, `nlp`, `rl`                                                                                                                         |
+| `rule`               | 활동 점수 규칙의 코드. `aiku points rules`로 조회합니다.                                                                                  |
 
 ### 공통 옵션
 
@@ -122,7 +134,7 @@ aiku history undo --batch <id>                                       # 배치 �
 | `--json`              | 결과를 한 줄의 JSON으로 출력합니다. 오류는 `{"error":{"code","detail"}}` 형식입니다. |
 | `--dry-run`           | 변경 내용만 출력하고 저장하지 않습니다.                                              |
 | `-y`, `--yes`         | 확인 절차를 생략합니다. 비대화형 환경에서 쓰기 연산을 실행하려면 필수입니다.         |
-| `--input-json <JSON>` | 전체 인자를 JSON 객체로 전달합니다. 개별 옵션이 우선합니다.                          |
+| `--input-json <json>` | 전체 인자를 JSON 객체로 전달합니다. 개별 옵션이 우선합니다.                          |
 
 | 환경 변수  | 기본값            | 설명                                                                |
 | ---------- | ----------------- | ------------------------------------------------------------------- |
@@ -160,13 +172,13 @@ aiku history undo --batch <id>                                       # 배치 �
 세미나와 모멘텀의 일정표는 별도로 저장하지 않고 세션과 발표 데이터에서 생성합니다. 따라서 변경 사항은 사이트의 일정표, 회차 카드, 캘린더에 함께 반영됩니다.
 
 ```sh
-aiku schedule get --kind 세미나 --season 26-2
-aiku schedule set --kind 세미나 --season 27-1 \
-  --rows "1회 2027-03-04 | 홍길동, 김철수; 2회 2027-03-11 | 이영희"
-aiku schedule set --kind "시니어 모멘텀" --season 27-겨울 --tracks CV,NLP \
-  --rows "1회 2027-01-14 | CV: 홍길동 | NLP: 이영희"
-aiku talks move --kind 세미나 --season 27-1 --speaker 홍길동 --swap-with 이영희   # 발표 순서 교환
-aiku talks move --kind 세미나 --season 27-1 --speaker 홍길동 --to 5              # 5회로 이동
+aiku schedule get --kind seminar --season 26-2
+aiku schedule set --kind seminar --season 27-1 \
+  --rows "1 2027-03-04 | 홍길동, 김철수; 2 2027-03-11 | 이영희"
+aiku schedule set --kind momentum --season 27-winter --tracks cv,nlp \
+  --rows "1 2027-01-14 | cv: 홍길동 | nlp: 이영희"
+aiku talks move --kind seminar --season 27-1 --speaker "홍길동" --swap-with "이영희"   # 발표 순서 교환
+aiku talks move --kind seminar --season 27-1 --speaker "홍길동" --to 5                # 5회로 이동
 ```
 
 - `--rows`의 행은 `;` 또는 줄바꿈으로, 열은 `|`로 구분합니다. 명시하지 않은 회차는 변경하지 않으며, 존재하지 않는 회차는 날짜를 지정하면 생성합니다.
@@ -178,11 +190,11 @@ aiku talks move --kind 세미나 --season 27-1 --speaker 홍길동 --to 5       
 파일을 받는 옵션에는 로컬 파일 경로를 지정합니다.
 
 ```sh
-aiku talks list --season 26-2 --kind 세미나 --number 12     # 발표 id 조회
-aiku talks files-add --talk <발표 id> --files slides.pdf appendix.pdf
-aiku talks files-remove --talk <발표 id> --files slides.pdf
-aiku projects files-set --project <프로젝트 id> --presentation final.pdf --images-add demo.png team.jpg
-aiku projects files-set --project <프로젝트 id> --presentation none   # 발표자료 제거
+aiku talks list --season 26-2 --kind seminar --number 12     # 발표 id 조회
+aiku talks files-add --talk <talk-id> --files slides.pdf appendix.pdf
+aiku talks files-remove --talk <talk-id> --files slides.pdf
+aiku projects files-set --project <project-id> --presentation final.pdf --images-add demo.png team.jpg
+aiku projects files-set --project <project-id> --presentation none   # 발표자료 제거
 ```
 
 - **복수 파일:** 하나의 옵션에 나열하거나(`--files a.pdf b.pdf`) 옵션을 반복합니다(`--files a.pdf --files b.pdf`).
@@ -243,12 +255,12 @@ flowchart LR
   gateway --> db[("Supabase<br/>ops 함수")]
 ```
 
-| 경로                           | 설명                                                                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core` (`@aiku/core`) | 연산 카탈로그. 이름, 입력 스키마(zod), 설명, 권한, 위험도, DB 함수를 `defineOp`로 정의합니다. CLI 명령과 MCP 도구는 이 카탈로그에서 생성됩니다. |
-| `rust/` (`aiku`)               | CLI 및 TUI 구현. 단일 실행 파일로 배포합니다.                                                                                                   |
-| `packages/cli` (`@aiku/cli`)   | 이전 TypeScript 구현. 로컬 Supabase 스택에 직접 연결하는 `--local` 용도로 유지합니다.                                                           |
-| `docs/`                        | README 이미지                                                                                                                                   |
+| 경로                           | 설명                                                                                                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core` (`@aiku/core`) | 연산 카탈로그. 이름, 입력 스키마(zod), 설명, 명령 예시, 권한, 위험도, DB 함수를 `defineOp`로 정의합니다. CLI 명령과 MCP 도구는 이 카탈로그에서 생성됩니다. |
+| `rust/` (`aiku`)               | CLI 및 TUI 구현. 단일 실행 파일로 배포합니다.                                                                                                              |
+| `packages/cli` (`@aiku/cli`)   | 이전 TypeScript 구현. 로컬 Supabase 스택에 직접 연결하는 `--local` 용도로 유지합니다.                                                                      |
+| `docs/`                        | README 이미지                                                                                                                                              |
 
 `ops` 함수를 포함한 데이터베이스 스키마는 [aiku-page](https://github.com/AIKU-Official/aiku-page)의 `supabase/migrations`에서 관리합니다.
 
@@ -271,11 +283,11 @@ AIKU_URL=http://127.0.0.1:4010 cargo run -- login --no-browser
 
 - **타입:** `packages/core/src/ops.types.ts`는 aiku-page에서 `pnpm db:types:ops`로 생성합니다. 카탈로그의 `rpc`가 존재하지 않는 함수를 참조하면 타입 검사가 실패합니다.
 - **스냅샷:** TUI 기본 화면은 `aiku/tests/snapshots/home.txt`와 비교합니다. `UPDATE_SNAPSHOTS=1 cargo test --test tui`로 갱신합니다.
-- **로컬 스택:** `packages/cli`는 `aiku --local --as <회원 id>`로 실행합니다. 연결 주소는 `AIKU_AGENT_DB_URL` 또는 aiku-page의 `pnpm db:agent:local`이 생성하는 `.env.agent.local`에서 읽습니다.
+- **로컬 스택:** `packages/cli`는 `aiku --local --as <member-id>`로 실행합니다. 연결 주소는 `AIKU_AGENT_DB_URL` 또는 aiku-page의 `pnpm db:agent:local`이 생성하는 `.env.agent.local`에서 읽습니다.
 
 ### README 이미지
 
-README 이미지는 실제 TUI 화면과 로고를 SVG로 렌더링한 결과입니다. UI 변경 시 다음 명령으로 재생성합니다.
+README 이미지는 실제 TUI 화면과 로고를 SVG로 렌더링한 결과입니다. `tui`는 캐시된 카탈로그(`AIKU_CACHE_DIR`로 변경 가능)를 사용합니다. UI 변경 시 다음 명령으로 재생성합니다.
 
 ```sh
 cargo run --example screens -- tui ../docs
