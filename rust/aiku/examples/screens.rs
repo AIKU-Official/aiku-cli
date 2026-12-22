@@ -195,11 +195,9 @@ fn window(title: &str, cols: usize, rows: usize, body: &str) -> String {
     let mut out = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{title}" font-family="{FONT}" font-size="14.5" xml:space="preserve">
 <style>
-.wipe{{animation:wipe 1.1s cubic-bezier(.2,.7,.2,1) both}}
 .blink{{animation:blink 1.1s steps(1) infinite}}
-@keyframes wipe{{from{{clip-path:inset(0 100% 0 0)}}to{{clip-path:inset(0 0 0 0)}}}}
 @keyframes blink{{50%{{opacity:0}}}}
-@media (prefers-reduced-motion:reduce){{.wipe,.blink{{animation:none}}}}
+@media (prefers-reduced-motion:reduce){{.blink{{animation:none}}}}
 </style>
 <rect x=".5" y=".5" width="{}" height="{}" rx="13" fill="{}" stroke="#3a3f3e"/>
 <path d="M1 {BAR}H{}" stroke="#2a2e2d"/>
@@ -280,11 +278,7 @@ fn banner(title: &str, command: &str, about: &str) -> String {
     let centre = |cols: usize| PAD + ((COLS - cols) / 2) as f32 * CELL_W;
     let rows = logo.len();
     let mut body = draw(&vec![prompt], PAD, at(0));
-    let _ = write!(
-        body,
-        r#"<g class="wipe">{}</g>"#,
-        draw(&logo, centre(LOGO as usize), at(2))
-    );
+    body.push_str(&draw(&logo, centre(LOGO as usize), at(2)));
     body.push_str(&draw(&vec![line], centre(count), at(rows + 3)));
     body.push_str(&draw(&vec![last], PAD, at(rows + 5)));
     let _ = writeln!(
