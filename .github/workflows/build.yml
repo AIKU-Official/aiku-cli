@@ -1,0 +1,43 @@
+# Builds `aiku` for one target and uploads its archive, with a .sha256 file, to the GitHub
+# Release of a tag. release.yml calls it for every target; run it by hand to make one file
+# again, on another kind of runner if need be:
+#   gh workflow run build.yml -f tag=v0.1.6 -f target=aarch64-apple-darwin -f os=macos-15
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+      target: { type: string, required: true }
+      os: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag: { type: string, required: true, description: "The release's tag, v0.1.6" }
+      target: { type: string, required: true, description: "aarch64-apple-darwin" }
+      os: { type: string, required: true, description: "The runner, macos-15" }
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+      # musl targets build in cross's containers; the rest build natively.
+      - uses: taiki-e/install-action@cross
+        if: contains(inputs.target, '-musl')
+      - uses: taiki-e/upload-rust-binary-action@v1
+        with:
+          bin: aiku
+          manifest-path: rust/Cargo.toml
+          ref: refs/tags/${{ inputs.tag }}
+          target: ${{ inputs.target }}
+          archive: aiku-$tag-$target
+          tar: unix
+          zip: windows
+          checksum: sha256
+          token: ${{ secrets.GITHUB_TOKEN }}

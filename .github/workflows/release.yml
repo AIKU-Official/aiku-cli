@@ -37,20 +37,8 @@ jobs:
             os: windows-latest
           - target: aarch64-pc-windows-msvc
             os: windows-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      # musl targets build in cross's containers; the rest build natively.
-      - uses: taiki-e/install-action@cross
-        if: contains(matrix.target, '-musl')
-      - uses: taiki-e/upload-rust-binary-action@v1
-        with:
-          bin: aiku
-          manifest-path: rust/Cargo.toml
-          target: ${{ matrix.target }}
-          archive: aiku-$tag-$target
-          tar: unix
-          zip: windows
-          checksum: sha256
-          token: ${{ secrets.GITHUB_TOKEN }}
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ github.ref_name }}
+      target: ${{ matrix.target }}
+      os: ${{ matrix.os }}
