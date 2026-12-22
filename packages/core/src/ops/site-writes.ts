@@ -10,6 +10,10 @@ import { date, dryRun, guests, list, rpc, season } from "../fields";
  * ("" or null) clears a field that may be empty.
  */
 
+/** A list that replaces the stored one; an empty list clears it. */
+const replacement = (description: string) =>
+  z.union([z.array(z.string().min(1)), z.string()]).describe(description);
+
 /** A date that may also be cleared with "". */
 const clearableDate = (description: string) =>
   z
@@ -109,23 +113,22 @@ const aikuthonFields = {
     .describe(
       '공개된 대회 페이지, https://로 시작. 초대 전용 링크는 넣지 않습니다. ""이면 비웁니다.',
     ),
-  tags: list(
+  tags: replacement(
     "분야 태그 목록. 주면 지금 태그를 이 목록으로 바꿉니다. 빈 목록 []이면 모두 뗍니다.",
   ).optional(),
-  tracks: list("트랙 이름 목록. 주면 지금 트랙을 이 목록으로 바꿉니다.").optional(),
-  co_hosts: list(
-    "AIKU와 함께 주최한 학회 목록(주최). 주면 지금 목록을 이 목록으로 바꿉니다.",
+  tracks: replacement(
+    "트랙 이름 목록. 주면 지금 트랙을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
   ).optional(),
-  supervisors: list(
-    "주관한 기관 목록(예: 고려대학교 AI중심대학사업단). 주면 지금 목록을 이 목록으로 바꿉니다.",
+  co_hosts: replacement(
+    "AIKU와 함께 주최한 학회 목록(주최). 주면 지금 목록을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
   ).optional(),
-  sponsors: list(
-    "후원(장소, 상금, 상품) 기관 목록. 주면 지금 후원을 이 목록으로 바꿉니다.",
+  supervisors: replacement(
+    "주관한 기관 목록(예: 고려대학교 AI중심대학사업단). 주면 지금 목록을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
+  ).optional(),
+  sponsors: replacement(
+    "후원(장소, 상금, 상품) 기관 목록. 주면 지금 후원을 이 목록으로 바꿉니다. 빈 목록 []이면 모두 지웁니다.",
   ).optional(),
 };
-
-const people = (description: string) =>
-  z.union([z.array(z.string().min(1)), z.string()]).describe(description);
 
 export const siteWriteOps = [
   // News.
@@ -301,7 +304,7 @@ export const siteWriteOps = [
         .boolean()
         .optional()
         .describe("true면 그 순위에 팀을 하나 더 넣습니다(공동 수상). team_name이 필요합니다."),
-      members: people(
+      members: replacement(
         '팀원 중 회원: 이름이나 id. 같은 이름의 회원이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. 명단에 없는 이름은 거절되니 guests에 넣으세요. 상을 없앨 때는 빼고 remove를 씁니다.',
       ).optional(),
       guests: guests.optional(),
@@ -323,7 +326,7 @@ export const siteWriteOps = [
     risk: "low",
     input: z.object({
       aikuthon: aikuthonRef,
-      members: people(
+      members: replacement(
         '운영진 중 회원: 이름이나 id. 같은 이름의 회원이 여럿이면 "이찬(7)"처럼 기수를 붙입니다. 명단에 없는 이름은 거절되니 guests에 넣으세요. 빈 목록 []이면 모두 지웁니다.',
       ).optional(),
       guests: guests.optional(),

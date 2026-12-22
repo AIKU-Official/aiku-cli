@@ -80,6 +80,13 @@ describe("catalog", () => {
     expect(Object.keys(undo.input.shape).sort()).toEqual(["batch", "dry_run"]);
   });
 
+  it("clears an AIKUTHON's lists with an empty list", () => {
+    const update = catalog.find((op) => op.name === "aikuthons.update")!;
+    for (const key of ["tags", "tracks", "co_hosts", "supervisors", "sponsors"]) {
+      expect(update.input.parse({ aikuthon: "13", [key]: [] })).toMatchObject({ [key]: [] });
+    }
+  });
+
   it("takes files as upload items, with a path only once they are up", () => {
     const add = catalog.find((op) => op.name === "talks.files_add")!;
     const talk = "00000000-0000-4000-8000-0000000000b1";
