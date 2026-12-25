@@ -63,7 +63,7 @@ const fields = {
     ),
   summary: summaryText,
   link_url: webAddress(
-    '논문의 공식 페이지 주소. 사이트에는 "논문 보기" 링크로 표시됩니다. https://로 시작해야 합니다. ""을 지정하면 삭제합니다.',
+    '논문의 공식 페이지 주소. 사이트에서 논문 제목을 누르면 이 주소가 열립니다. https://로 시작해야 합니다. ""을 지정하면 삭제합니다.',
   ),
   arxiv_url: webAddress(
     '논문의 arXiv 주소. arxiv.org의 주소만 지정할 수 있습니다. 예: https://arxiv.org/abs/<arXiv id>. 사이트에는 아이콘으로 표시됩니다. ""을 지정하면 삭제합니다.',
