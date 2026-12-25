@@ -37,6 +37,10 @@ const newsKind = z
   .enum(["paper", "award", "notice"])
   .describe("소식 종류: paper(논문), award(수상), notice(일반 소식).");
 
+/** Where the site shows each kind. */
+const NEWS_PAGES =
+  "논문(paper)은 Publications 페이지에, 수상(award)과 일반 소식(notice)은 News 페이지에 표시되며, 홈에는 종류와 관계없이 최신 소식이 표시됩니다.";
+
 const NEWS_MEMBERS =
   '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없습니다.';
 
@@ -167,8 +171,7 @@ export const siteWriteOps = [
   // News.
   defineOp({
     name: "news.list",
-    summary:
-      "소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. 날짜의 최신순이며 날짜가 없는 소식은 마지막에 표시합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.",
+    summary: `소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. ${NEWS_PAGES} 결과는 날짜의 최신순으로 반환합니다. 연도만 지정된 소식은 같은 해의 날짜가 있는 소식 다음에, 날짜가 없는 소식은 마지막에 위치합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.`,
     capability: "news:read",
     risk: "read",
     input: z.object({
@@ -188,8 +191,7 @@ export const siteWriteOps = [
   }),
   defineOp({
     name: "news.add",
-    summary:
-      "사이트에 소식을 게시합니다. 학회원의 논문은 kind를 paper로, 수상은 award로 지정하고 members에 저자 또는 수상자를 지정합니다. 목록에는 날짜의 최신순으로 표시됩니다.",
+    summary: `사이트에 소식을 게시합니다. ${NEWS_PAGES} 학회원의 논문은 kind를 paper로, 수상은 award로 지정하고 members에 저자 또는 수상자를 지정합니다. 목록에는 날짜의 최신순으로 표시됩니다.`,
     capability: "news:write",
     risk: "low",
     input: z.object({
