@@ -119,6 +119,7 @@ export type Database = {
       }
       news_published: { Args: { p_args: Json }; Returns: Json }
       news_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      news_stats: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }
       next_talk_place: { Args: { p_session: string }; Returns: number }

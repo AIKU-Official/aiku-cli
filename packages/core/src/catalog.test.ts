@@ -221,6 +221,23 @@ describe("catalog", () => {
     }
   });
 
+  it("lists and counts news by venue, asked for alike", () => {
+    const op = (name: string) => catalog.find((one) => one.name === name)!;
+    for (const name of ["news.list", "news.stats"]) {
+      const { input } = op(name);
+      for (const venues of ["CVPR, ICCV", ["CVPR 2026", "ICCV"]]) {
+        const asked = { kind: "paper", venues, member: "홍길동(7)" };
+        expect(input.parse(asked), name).toEqual(asked);
+      }
+      expect(input.parse({}), name).toEqual({});
+      expect(input.safeParse({ venues: [] }).success, name).toBe(false);
+      expect(input.safeParse({ kind: "논문" }).success, name).toBe(false);
+    }
+    expect(op("news.stats")).toMatchObject({ capability: "news:read", risk: "read" });
+    // Counts are never cut short.
+    expect(Object.keys(op("news.stats").input.shape)).not.toContain("limit");
+  });
+
   it("counts everyone on a paper or a team, members or not", () => {
     for (const name of ["news.add", "news.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;

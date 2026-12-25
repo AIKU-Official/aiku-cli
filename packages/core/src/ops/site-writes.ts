@@ -41,6 +41,16 @@ const newsKind = z
 const NEWS_PAGES =
   "논문(paper)은 Publications 페이지에, 수상(award)과 일반 소식(notice)은 News 페이지에 표시되며, 홈에는 종류와 관계없이 최신 소식이 표시됩니다.";
 
+/** Reading news by venue and by member, asked for alike in a list and in counts. */
+const newsFilters = {
+  venues: list(
+    '학회, 저널 또는 주최 기관의 이름 목록. 하나라도 일치하는 소식을 포함합니다. 대소문자는 구분하지 않으며 venue의 첫 단어부터 단어 단위로 비교합니다. 예: "CVPR"은 모든 연도와 트랙의 CVPR, "CVPR 2026"은 "CVPR 2026"과 "CVPR 2026 Highlight"에 해당합니다. "ACL"은 NAACL에 해당하지 않습니다.',
+  ).optional(),
+  member: oneMember
+    .optional()
+    .describe(`해당 회원이 포함된 소식만 조회합니다. ${oneMember.description}`),
+};
+
 const NEWS_MEMBERS =
   '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 저자 순서(author_positions)가 지정된 논문은 그 순서로, 그 외에는 지정한 순서로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
 
@@ -49,7 +59,7 @@ const newsFields = {
     .string()
     .optional()
     .describe(
-      '논문은 채택된 학회 또는 저널(예: "EMNLP 2026"), 수상은 대회의 주최 기관. ""을 지정하면 값을 비웁니다.',
+      '논문은 채택된 학회 또는 저널, 수상은 대회의 주최 기관. 논문은 이름, 연도, 트랙 순으로 지정합니다. 예: "EMNLP 2026", "CVPR 2026 Highlight". 사이트는 연도 앞의 이름을 기준으로 논문을 학회별로 분류합니다. ""을 지정하면 값을 비웁니다.',
     ),
   people_count: z
     .number()
@@ -188,23 +198,49 @@ export const siteWriteOps = [
   // News.
   defineOp({
     name: "news.list",
-    summary: `소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. ${NEWS_PAGES} 결과는 날짜의 최신순으로 반환합니다. 연도만 지정된 소식은 같은 해의 날짜가 있는 소식 다음에, 날짜가 없는 소식은 마지막에 위치합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.`,
+    summary: `소식(논문, 수상, 일반 소식)을 종류, 학회 또는 주최 기관, 관련 회원으로 조회합니다. ${NEWS_PAGES} 결과는 날짜의 최신순으로 반환합니다. 연도만 지정된 소식은 같은 해의 날짜가 있는 소식 다음에, 날짜가 없는 소식은 마지막에 위치합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. venue_name은 논문의 venue에서 연도와 트랙을 제외한 학회 또는 저널의 이름입니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.`,
     capability: "news:read",
     risk: "read",
     input: z.object({
       kind: newsKind.optional().describe(`${newsKind.description} 생략 시 모든 종류.`),
-      member: oneMember
-        .optional()
-        .describe(`해당 회원이 포함된 소식만 조회합니다. ${oneMember.description}`),
+      ...newsFilters,
       limit: z.number().int().min(1).max(100).optional().describe("최대 건수. 기본값 20."),
     }),
     rpc: rpc("news_list"),
     examples: [
       "aiku news list --limit 5",
       "aiku news list --kind paper",
+      'aiku news list --kind paper --venues "CVPR, ICCV"',
       'aiku news list --kind award --member "홍길동"',
     ],
-    requests: ["최근 소식 보여줘", "우리 학회원들 논문 뭐 나왔어?", "홍길동 수상 실적 알려줘"],
+    requests: [
+      "최근 소식 보여줘",
+      "우리 학회원들 논문 뭐 나왔어?",
+      "CVPR이랑 ICCV에 나온 논문만 보여줘",
+      "홍길동 수상 실적 알려줘",
+    ],
+  }),
+  defineOp({
+    name: "news.stats",
+    summary:
+      "소식의 건수를 연도별, 학회별로 집계합니다. 기본 대상은 논문(paper)입니다. years는 첫 해부터 마지막 해까지의 연도별 건수이며 0건인 해도 포함합니다. venues는 학회 또는 저널별 건수와 연도별 건수이며 건수가 많은 순으로 반환합니다. 수상(award)은 주최 기관(venue)별로 집계합니다. 날짜가 없는 소식은 count에만 포함합니다. 개별 소식은 news_list로 조회합니다.",
+    capability: "news:read",
+    risk: "read",
+    input: z.object({
+      kind: newsKind.optional().describe(`${newsKind.description} 기본값 paper.`),
+      ...newsFilters,
+    }),
+    rpc: rpc("news_stats"),
+    examples: [
+      "aiku news stats",
+      'aiku news stats --venues "CVPR, ICCV"',
+      'aiku news stats --kind award --member "홍길동"',
+    ],
+    requests: [
+      "우리 논문 연도별로 몇 편이야?",
+      "어느 학회에 논문을 제일 많이 냈어?",
+      "CVPR 논문 해마다 몇 편씩 나왔어?",
+    ],
   }),
   defineOp({
     name: "news.add",
