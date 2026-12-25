@@ -113,9 +113,26 @@ export type Database = {
         Args: { p_names: string[]; p_venue: string }
         Returns: boolean
       }
+      news_change: {
+        Args: { p_actor: string; p_area: string; p_args: Json; p_key: string }
+        Returns: Json
+      }
+      news_delete: {
+        Args: { p_actor: string; p_area: string; p_args: Json }
+        Returns: Json
+      }
+      news_find: { Args: { p_area: string; p_args: Json }; Returns: string[] }
+      news_insert: {
+        Args: { p_actor: string; p_area: string; p_args: Json; p_key: string }
+        Returns: Json
+      }
       news_json: { Args: { p_id: string }; Returns: Json }
-      news_kind: { Args: { p_args: Json }; Returns: string }
+      news_link: {
+        Args: { p_args: Json; p_host: string; p_key: string }
+        Returns: string
+      }
       news_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      news_page: { Args: { p_area: string; p_args: Json }; Returns: Json }
       news_people: { Args: { p_args: Json }; Returns: Json }
       news_people_set: {
         Args: { p_news: string; p_people: Json }
