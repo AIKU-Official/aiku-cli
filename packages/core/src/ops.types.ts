@@ -110,7 +110,13 @@ export type Database = {
       members_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_json: { Args: { p_id: string }; Returns: Json }
+      news_kind: { Args: { p_args: Json }; Returns: string }
       news_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      news_people: { Args: { p_args: Json }; Returns: Json }
+      news_people_set: {
+        Args: { p_news: string; p_people: Json }
+        Returns: undefined
+      }
       news_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }

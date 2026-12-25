@@ -21,6 +21,14 @@ export const member = z
   .string()
   .min(1)
   .describe("회원 이름 또는 id. 동명이인은 generation으로 구분합니다.");
+/**
+ * One member where no generation is asked for beside the name: a name, a name with
+ * the joining generation ("홍길동(7)") when several share it, or an id.
+ */
+export const oneMember = z
+  .string()
+  .min(1)
+  .describe('회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.');
 export const generation = z.number().int().positive().optional().describe("가입 기수 번호. 예: 8.");
 /** The codes of session_kinds, in its order; momentum is Senior Momentum. */
 export const PROGRAMS = "deepintodeep, juniormomentum, momentum(시니어 모멘텀), seminar";

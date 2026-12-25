@@ -202,6 +202,25 @@ describe("catalog", () => {
     }
   });
 
+  it("keeps papers and awards with their members, whose list an update may empty", () => {
+    const op = (name: string) => catalog.find((one) => one.name === name)!;
+    expect(op("news.list").input.parse({ kind: "paper", member: "홍길동(7)" })).toEqual({
+      kind: "paper",
+      member: "홍길동(7)",
+    });
+    const paper = { kind: "paper", title: "t", venue: "EMNLP 2026", members: ["홍길동", "김철수"] };
+    expect(op("news.add").input.parse(paper)).toEqual(paper);
+    expect(op("news.add").input.safeParse({ ...paper, kind: "논문" }).success).toBe(false);
+    // Which kind it is, is the database's to fill in (notice).
+    expect(op("news.add").input.parse({ title: "t" })).toEqual({ title: "t" });
+    const cleared = { news: ID, venue: "", members: [] };
+    expect(op("news.update").input.parse(cleared)).toEqual(cleared);
+    // Only roster members are shown, so there is no list of plain names.
+    for (const name of ["news.add", "news.update"]) {
+      expect(Object.keys(op(name).input.shape), name).not.toContain("guests");
+    }
+  });
+
   it("takes a schedule as rows or as a table of text", () => {
     const set = catalog.find((op) => op.name === "schedule.set")!;
     const base = { season: "27-1", kind: "seminar" };

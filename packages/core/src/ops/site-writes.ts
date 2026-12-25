@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { date, dryRun, guests, list, rpc, season, SEASONS } from "../fields";
+import { date, dryRun, guests, list, oneMember, rpc, season, SEASONS } from "../fields";
 
 /**
  * What the public site shows and an officer keeps up to date: news, recruiting
@@ -23,10 +23,23 @@ const clearableDate = (description: string) =>
 
 const newsId = z.uuid().describe("소식 id. news_list로 조회합니다.");
 
+const newsKind = z
+  .enum(["paper", "award", "notice"])
+  .describe("소식 종류: paper(논문), award(수상), notice(일반 소식).");
+
+const NEWS_MEMBERS =
+  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없습니다.';
+
 const newsFields = {
+  venue: z
+    .string()
+    .optional()
+    .describe(
+      '논문은 채택된 학회 또는 저널(예: "EMNLP 2026"), 수상은 대회의 주최 기관. ""을 지정하면 값을 비웁니다.',
+    ),
   summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
   published_on: clearableDate(
-    '게시일(YYYY-MM-DD). news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.',
+    '날짜(YYYY-MM-DD). 논문은 채택일, 수상은 수상일, 일반 소식은 게시일. news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.',
   ),
   link_url: z
     .string()
@@ -143,44 +156,71 @@ export const siteWriteOps = [
   defineOp({
     name: "news.list",
     summary:
-      "홈에 게시된 소식을 최신순으로 조회합니다. 수정하거나 삭제할 소식의 id를 확인할 때 사용합니다.",
+      "소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. 날짜의 최신순이며 날짜가 없는 소식은 마지막에 표시합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.",
     capability: "news:read",
     risk: "read",
     input: z.object({
+      kind: newsKind.optional().describe(`${newsKind.description} 생략 시 모든 종류.`),
+      member: oneMember
+        .optional()
+        .describe(`해당 회원이 포함된 소식만 조회합니다. ${oneMember.description}`),
       limit: z.number().int().min(1).max(100).optional().describe("최대 건수. 기본값 20."),
     }),
     rpc: rpc("news_list"),
-    examples: ["aiku news list --limit 5"],
-    requests: ["최근 소식 보여줘"],
+    examples: [
+      "aiku news list --limit 5",
+      "aiku news list --kind paper",
+      'aiku news list --kind award --member "홍길동"',
+    ],
+    requests: ["최근 소식 보여줘", "우리 학회원들 논문 뭐 나왔어?", "홍길동 수상 실적 알려줘"],
   }),
   defineOp({
     name: "news.add",
-    summary: "홈에 소식을 게시합니다. 새 소식은 목록의 맨 앞에 표시됩니다.",
+    summary:
+      "사이트에 소식을 게시합니다. 학회원의 논문은 kind를 paper로, 수상은 award로 지정하고 members에 저자 또는 수상자를 지정합니다. 목록에는 날짜의 최신순으로 표시됩니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
+      kind: newsKind.optional().describe(`${newsKind.description} 기본값 notice.`),
       title: z.string().min(1).describe("소식 제목."),
       ...newsFields,
+      members: list(NEWS_MEMBERS).optional(),
       dry_run: dryRun,
     }),
     rpc: rpc("news_add"),
-    examples: ['aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon'],
-    requests: ["'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon"],
+    examples: [
+      'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
+      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수"',
+      'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
+    ],
+    requests: [
+      "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
+      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 소식에 올려줘",
+      "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
+    ],
   }),
   defineOp({
     name: "news.update",
-    summary: "소식 하나의 제목, 요약, 게시일, 링크를 수정합니다. 지정한 항목만 변경합니다.",
+    summary:
+      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원을 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
       news: newsId,
+      kind: newsKind.optional(),
       title: z.string().min(1).optional().describe("새 제목."),
       ...newsFields,
+      members: replacement(
+        `${NEWS_MEMBERS} 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.`,
+      ).optional(),
       dry_run: dryRun,
     }),
     rpc: rpc("news_update"),
-    examples: ['aiku news update --news <news-id> --title "수정한 제목"'],
-    requests: ["방금 올린 소식 제목에 오타 고쳐줘"],
+    examples: [
+      'aiku news update --news <news-id> --title "수정한 제목"',
+      'aiku news update --news <news-id> --venue "ACL 2026" --members "홍길동, 이영희"',
+    ],
+    requests: ["방금 올린 소식 제목에 오타 고쳐줘", "그 논문 저자에 이영희도 넣어줘"],
   }),
   defineOp({
     name: "news.remove",

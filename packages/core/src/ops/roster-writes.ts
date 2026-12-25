@@ -1,17 +1,8 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { dryRun, grade, list, memberSelector, positionTitle, rpc } from "../fields";
+import { dryRun, grade, list, memberSelector, oneMember, positionTitle, rpc } from "../fields";
 
-/**
- * One member named for a position: a name, or a name with the joining
- * generation ("홍길동(7)") when several share it, or an id. Here `generation` is
- * the position's generation, so it cannot tell namesakes apart.
- */
-const positionMember = z
-  .string()
-  .min(1)
-  .describe('회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.');
-
+/** The position's generation, so it cannot tell namesakes apart (oneMember does). */
 const positionGeneration = z
   .number()
   .int()
@@ -124,7 +115,7 @@ export const rosterWriteOps = [
     capability: "positions:write",
     risk: "low",
     input: z.object({
-      member: positionMember,
+      member: oneMember,
       title: positionTitle,
       generation: positionGeneration,
       keep_others: z
@@ -147,7 +138,7 @@ export const rosterWriteOps = [
     capability: "positions:write",
     risk: "low",
     input: z.object({
-      member: positionMember,
+      member: oneMember,
       title: positionTitle.optional(),
       generation: positionGeneration,
       dry_run: dryRun,
