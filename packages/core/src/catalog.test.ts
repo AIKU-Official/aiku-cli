@@ -116,12 +116,21 @@ describe("catalog", () => {
 
   it("marks only what cannot be undone as high risk", () => {
     const high = catalog.filter((op) => op.risk === "high");
-    expect(high.map((op) => op.name)).toEqual(["history.clear"]);
-    const [clear] = high;
-    expect(clear!.capability).toBe("history:write");
-    expect(Object.keys(clear!.input.shape)).toEqual(["dry_run"]);
-    expect(clear!.summary).toContain("되돌릴 수 없습니다");
-    expect(clear!.summary).toContain("동의했을 때만");
+    expect(high.map((op) => op.name).sort()).toEqual(["calendar.renew", "history.clear"]);
+    for (const op of high) {
+      expect(op.capability).toMatch(/:write$/);
+      expect(Object.keys(op.input.shape)).toEqual(["dry_run"]);
+      expect(op.summary).toContain("되돌릴 수 없습니다");
+      expect(op.summary).toContain("동의했을 때만");
+    }
+  });
+
+  it("lets every member see to their own things, whom no argument can name", () => {
+    const mine = catalog.filter((op) => op.capability.startsWith("me:"));
+    expect(mine.map((op) => op.name)).toEqual(["todo.list", "calendar.link", "calendar.renew"]);
+    expect(mine.map((op) => Object.keys(op.input.shape))).toEqual([[], [], ["dry_run"]]);
+    // It makes no batch, so it says itself that nothing takes it back.
+    expect(mine[2]!.summary).toContain("되돌릴 수 없습니다");
   });
 
   it("reads the change history a page at a time", () => {

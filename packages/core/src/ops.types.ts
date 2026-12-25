@@ -72,6 +72,9 @@ export type Database = {
         Args: { p_actor: string; p_summary: string }
         Returns: string
       }
+      calendar_address: { Args: { p_key: string }; Returns: Json }
+      calendar_link: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      calendar_renew: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       check_member_name: { Args: { p_name: string }; Returns: string }
       fail: { Args: { p_code: string; p_detail: string }; Returns: undefined }
       fail_text: { Args: { p_code: string; p_detail: string }; Returns: string }
@@ -425,6 +428,7 @@ export type Database = {
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       today: { Args: never; Returns: string }
+      todo_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       update_values: {
         Args: { p_id: string; p_table: unknown; p_values: Json }
         Returns: Json

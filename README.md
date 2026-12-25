@@ -5,7 +5,7 @@
 # aiku-cli
 
 고려대학교 딥러닝 학회 **AIKU**의 운영 데이터를 조회하고 변경하는 Command Line Interface입니다.<br />
-명단, 일정, 출석, 활동 점수, 발표, 프로젝트를 66개의 연산으로 관리합니다.
+명단, 일정, 출석, 활동 점수, 발표, 프로젝트를 69개의 연산으로 관리합니다.
 
 **[aiku.kr](https://aiku.kr)** · [aiku-page](https://github.com/AIKU-Official/aiku-page) · [aiku-mcp](https://github.com/AIKU-Official/aiku-mcp)
 
@@ -25,14 +25,14 @@ aiku                                   # TUI 실행
 
 ## › 주요 기능
 
-| 기능                   | 설명                                                                                                                  |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **TUI**                | 인자 없이 `aiku`를 실행하면 전체 화면 인터페이스가 열립니다. 명령 탐색, 자동 완성, 실행 이력을 지원합니다.            |
-| **집합 단위 연산**     | 회원과 회차를 집합으로 지정하여 단일 명령으로 일괄 처리합니다.                                                        |
-| **사전 검증(dry run)** | 쓰기 연산은 변경 대상과 변경 행 수를 먼저 출력하고, 확인 후에만 저장합니다.                                           |
-| **배치 단위 롤백**     | 각 쓰기는 하나의 배치로 기록되며 `aiku history undo`로 롤백합니다. `history clear`는 예외로 롤백을 지원하지 않습니다. |
-| **권한 검증**          | 모든 연산의 권한은 데이터베이스에서 검증합니다.                                                                       |
-| **자동화**             | JSON 출력(`--json`)과 오류 유형별 종료 코드를 제공합니다.                                                             |
+| 기능                   | 설명                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **TUI**                | 인자 없이 `aiku`를 실행하면 전체 화면 인터페이스가 열립니다. 명령 탐색, 자동 완성, 실행 이력을 지원합니다.                               |
+| **집합 단위 연산**     | 회원과 회차를 집합으로 지정하여 단일 명령으로 일괄 처리합니다.                                                                           |
+| **사전 검증(dry run)** | 쓰기 연산은 변경 대상과 변경 행 수를 먼저 출력하고, 확인 후에만 저장합니다.                                                              |
+| **배치 단위 롤백**     | 각 쓰기는 하나의 배치로 기록되며 `aiku history undo`로 롤백합니다. `history clear`와 `calendar renew`는 예외로 롤백을 지원하지 않습니다. |
+| **권한 검증**          | 모든 연산의 권한은 데이터베이스에서 검증합니다.                                                                                          |
+| **자동화**             | JSON 출력(`--json`)과 오류 유형별 종료 코드를 제공합니다.                                                                                |
 
 ## › 화면
 
@@ -185,6 +185,18 @@ aiku talks move --kind seminar --season 27-1 --speaker "홍길동" --to 5       
 - 발표자마다 빈 발표가 생성되며, 제목과 발표자료는 발표자가 사이트에서 등록합니다. 내용이 등록된 발표는 발표자와 함께 이동하고 자동으로 삭제되지 않습니다.
 - 명단에 없는 발표자와 비고는 `--input-json`의 `rows` 배열로 지정합니다. `schedule get --json`이 반환하는 `rows`와 동일한 형식입니다.
 
+### TODO와 캘린더 구독
+
+로그인한 회원 본인에 대한 명령이며, 모든 권한 단계에서 사용할 수 있습니다.
+
+```sh
+aiku todo list          # 발표자료 미등록 발표, 7일 이내의 출석 대상 일정
+aiku calendar link      # Google 캘린더, Apple 캘린더에 추가할 구독 주소
+aiku calendar renew     # 새 주소 발급, 기존 주소 폐기
+```
+
+구독 주소는 별도의 인증 없이 열리므로 다른 사람에게 공유하지 않아야 합니다.
+
 ### 파일 업로드
 
 파일을 받는 옵션에는 로컬 파일 경로를 지정합니다.
@@ -216,6 +228,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 | 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                                                                                                             |
 | 사이트          | `publications.list` `publications.stats` `publications.add` `publications.update` `publications.remove`, `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
 | 기록            | `history.list` `history.undo` `history.clear`                                                                                                                                                                                                                                                                                                            |
+| 본인            | `todo.list`, `calendar.link` `calendar.renew`                                                                                                                                                                                                                                                                                                            |
 
 ### 대상 지정
 
@@ -229,7 +242,8 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 ### 쓰기 연산
 
 - 모든 쓰기 연산은 `dry_run`을 지원하며, 저장 결과로 배치 식별자(`batch`)를 반환합니다.
-- 위험도가 `high`인 연산은 롤백할 수 없으며 `batch`를 반환하지 않습니다. 현재 변경 기록을 영구 삭제하는 `history.clear`가 이에 해당합니다.
+- 위험도가 `high`인 연산은 롤백할 수 없으며 `batch`를 반환하지 않습니다. 변경 기록을 영구 삭제하는 `history.clear`와 캘린더 구독 주소를 교체하는 `calendar.renew`가 이에 해당합니다.
+- `calendar.renew`는 변경 기록에 남지 않으므로 `batch`를 반환하지 않으며, 폐기된 구독 주소는 복구할 수 없습니다.
 - 파일을 받는 연산은 카탈로그에 `uploads`를 선언합니다. `dry_run` 요청에 파일별 `{ name, bytes }`를 전달하면 서명된 `url`과 `path`를 반환하고, 클라이언트가 해당 `url`에 파일을 PUT한 후 `path`를 포함하여 재요청하면 저장됩니다. 파일은 aiku.kr 서버를 경유하지 않습니다.
 
 ## › 권한
@@ -241,7 +255,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 | **루트**         | 별도로 지정된 회원       | 전체 권한. 직책 변경의 영향을 받지 않습니다.                                                                                                           |
 | **회장단**       | 최신 기수의 회장, 부회장 | 루트 지정을 제외한 전체 권한                                                                                                                           |
 | **기술학술부장** | 최신 기수의 기술학술부장 | 회원 정보를 제외한 전체 권한. 개인 기록(활동 점수, 출석, 프로필, 계정 연결, 학번, 변경 기록)에는 접근할 수 없고, 명단, 직책, 기수는 조회만 가능합니다. |
-| **학회원**       | 명단에 등록된 회원       | 본인 정보(`me`)와 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 모집, 논문, 소식, 태그, 캘린더)의 조회                                                     |
+| **학회원**       | 명단에 등록된 회원       | 본인 정보(`me`)의 조회와 변경, 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 모집, 논문, 소식, 태그, 캘린더)의 조회                                        |
 
 권한 규칙은 aiku-page의 `supabase/migrations/20261221000030_access_levels.sql`(`ops.actor_can`)에 정의되어 있습니다.
 

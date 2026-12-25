@@ -3,6 +3,7 @@ import { attendanceOps } from "./ops/attendance";
 import { calendarWriteOps } from "./ops/calendar-writes";
 import { contentWriteOps } from "./ops/content-writes";
 import { historyOps } from "./ops/history";
+import { meOps } from "./ops/me";
 import { membersOps } from "./ops/members";
 import { pointsOps } from "./ops/points";
 import { projectsOps } from "./ops/projects";
@@ -22,6 +23,7 @@ import { siteWriteOps } from "./ops/site-writes";
  */
 export const catalog = defineCatalog([
   ...seasonsOps,
+  ...meOps,
   ...membersOps,
   ...rosterWriteOps,
   ...sessionsOps,

@@ -1,7 +1,7 @@
 
        ▄▟█▌  ▗██▖  ▗██▖  ▄██▖  ▟████▄▄      AIKU  Command Line Interface
     ▗▄███▀   ▐██▌  ▐██▙▟██▛▀   ▝▀▀▀▀███▖    aiku.kr · vX.Y.Z
-  ▗███▛▘     ▐██▌  ▐████▛▘           ██▙    명령 19개 · 실행할 수 있는 명령 17개
+  ▗███▛▘     ▐██▌  ▐████▛▘           ██▙    명령 22개 · 실행할 수 있는 명령 20개
   ▝███▙▖     ▐██▌  ▐████▙▖           ██▛
     ▝▀███▄   ▐██▌  ▐██▛▜██▙▄   ▗▄▄▄▄███▘    ● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한
        ▀▜█▌  ▝██▘  ▝██▘  ▀██▘  ▜████▀▀
@@ -12,23 +12,23 @@
  │                                  │ │                                                                     │
  │ ▾ seasons                     1  │ │ 시즌의 기간, 해당 시즌이 속한 활동 점수 집계 기간, 활동 점수 집계   │
  │     resolve                      │ │ 여부(counts_points)를 조회합니다.                                   │
- │ ▾ members                     3  │ │                                                                     │
- │     find                         │ │ 인자                                                                │
- │     get                          │ │   --season  text                                                    │
- │     roster                       │ │       시즌: 26-1, 26-summer, 26-2, 26-winter. 생략 시 현재 시즌.    │
- │ ▾ sessions                    1  │ │                                                                     │
- │     list                         │ │ 사용 예시                                                           │
- │ ▾ attendance                  2  │ │   aiku seasons resolve                                              │
+ │ ▾ todo                        1  │ │                                                                     │
+ │     list                         │ │ 인자                                                                │
+ │ ▾ calendar                    2  │ │   --season  text                                                    │
+ │     link                         │ │       시즌: 26-1, 26-summer, 26-2, 26-winter. 생략 시 현재 시즌.    │
+ │     renew                        │ │                                                                     │
+ │ ▾ members                     3  │ │ 사용 예시                                                           │
+ │     find                         │ │   aiku seasons resolve                                              │
  │     get                          │ │   aiku seasons resolve --season 26-summer                           │
+ │     roster                       │ │                                                                     │
+ │ ▾ sessions                    1  │ │ 입력창에 직접 입력할 수 있습니다: seasons resolve                   │
+ │     list                         │ │ 목록에서 Enter를 누르면 인자 입력 양식이 열립니다.                  │
+ │ ▾ attendance                  2  │ │                                                                     │
+ │     get                          │ │                                                                     │
  │     set                          │ │                                                                     │
- │ ▾ points                      4  │ │ 입력창에 직접 입력할 수 있습니다: seasons resolve                   │
- │     summary                      │ │ 목록에서 Enter를 누르면 인자 입력 양식이 열립니다.                  │
+ │ ▾ points                      4  │ │                                                                     │
+ │     summary                      │ │                                                                     │
  │     add                          │ │                                                                     │
- │     reset                        │ │                                                                     │
- │   ▾ entries                   1  │ │                                                                     │
- │       add                        │ │                                                                     │
- │ ▾ projects                    2  │ │                                                                     │
- │     list                         │ │                                                                     │
  ╰──────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────╯
  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │ › 명령을 입력하세요 · 예: seasons resolve · help                                                         │

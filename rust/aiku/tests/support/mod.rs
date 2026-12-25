@@ -463,6 +463,20 @@ fn run_op(
         "points.entries.add" => {
             json!({ "status": "pending", "detail": "aiku.kr에서 확인을 기다립니다." })
         }
+        "todo.list" => json!({ "count": 1, "items": [{
+            "type": "slides", "talk": "00000000-0000-4000-8000-00000000dddd",
+            "session": "00000000-0000-4000-8000-00000000aaaa", "kind": "seminar",
+            "kind_label": "세미나", "number": 12, "title": "12회", "date": "2026-12-10",
+        }] }),
+        "calendar.link" => json!({ "url": "https://aiku.kr/calendar/0a1b2c.ics" }),
+        "calendar.renew" => {
+            let note = "기존 주소로 구독한 캘린더는 더 이상 갱신되지 않습니다.";
+            if args["dry_run"] == json!(true) {
+                json!({ "note": note, "tables": [], "dry_run": true })
+            } else {
+                json!({ "url": "https://aiku.kr/calendar/3d4e5f.ics", "note": note, "tables": [], "dry_run": false })
+            }
+        }
         _ => json!([]),
     };
     json_response(200, &json!({ "result": result }))

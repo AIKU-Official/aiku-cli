@@ -32,6 +32,59 @@
       "allowed": true
     },
     {
+      "name": "todo.list",
+      "toolName": "todo_list",
+      "command": ["todo", "list"],
+      "summary": "본인의 TODO를 조회합니다. 발표자료를 등록하지 않은 예정된 발표(slides)와 7일 이내의 출석 대상 일정(session)을 반환합니다.",
+      "capability": "me:read",
+      "risk": "read",
+      "examples": ["aiku todo list"],
+      "requests": ["내가 지금 해야 할 거 뭐 있어?", "나 발표자료 안 올린 발표 있어?"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "allowed": true
+    },
+    {
+      "name": "calendar.link",
+      "toolName": "calendar_link",
+      "command": ["calendar", "link"],
+      "summary": "본인의 캘린더 구독 주소(url)를 조회합니다. Google 캘린더, Apple 캘린더 등에 URL로 추가하면 AIKU 일정과 본인의 발표일이 표시되고 이후 변경 사항도 반영됩니다. 주소를 아는 사람은 누구나 해당 캘린더를 볼 수 있으므로 다른 사람에게 공유하지 않아야 합니다.",
+      "capability": "me:read",
+      "risk": "read",
+      "examples": ["aiku calendar link"],
+      "requests": ["AIKU 일정 내 구글 캘린더에 넣고 싶어", "내 캘린더 구독 주소 알려줘"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "allowed": true
+    },
+    {
+      "name": "calendar.renew",
+      "toolName": "calendar_renew",
+      "command": ["calendar", "renew"],
+      "summary": "본인의 캘린더 구독 주소를 새로 발급하고 기존 주소를 폐기합니다. 주소가 유출된 경우에 사용합니다. 기존 주소로 구독한 캘린더는 갱신이 중단되므로 새 주소로 다시 구독해야 합니다. 변경 기록에 남지 않으며 되돌릴 수 없습니다. 사용자가 이 사실을 알고 동의했을 때만 실행합니다.",
+      "capability": "me:write",
+      "risk": "high",
+      "examples": ["aiku calendar renew --dry-run", "aiku calendar renew"],
+      "requests": ["캘린더 주소가 남한테 넘어갔어, 바꿔줘"],
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "description": "변경 내용만 반환하고 저장하지 않습니다. 쓰기 연산은 저장 전에 이 옵션으로 변경 계획을 확인합니다.",
+            "type": "boolean"
+          }
+        }
+      },
+      "allowed": true
+    },
+    {
       "name": "members.find",
       "toolName": "members_find",
       "command": ["members", "find"],

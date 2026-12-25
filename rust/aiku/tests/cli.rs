@@ -516,6 +516,45 @@ fn history_clear_says_it_cannot_be_undone_and_gives_no_undo_hint() {
 }
 
 #[test]
+fn a_member_reads_their_todo_and_calendar_address_without_arguments() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+
+    let output = env.run(&["todo", "list"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("items 1건"), "{out}");
+    assert!(out.contains("slides") && out.contains("세미나"), "{out}");
+
+    let output = env.run(&["calendar", "link"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("https://aiku.kr/calendar/0a1b2c.ics"), "{out}");
+
+    // Not a terminal and no --yes: what it would end, then a refusal.
+    let output = env.run(&["calendar", "renew"]);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("더 이상 갱신되지 않습니다"),
+        "{}",
+        stderr(&output)
+    );
+    let output = env.run(&["calendar", "renew", "--yes"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(
+        out.contains("3d4e5f.ics") && !out.contains("history undo"),
+        "{out}"
+    );
+    let calls: Vec<_> = mock.state().calls.iter().map(|c| c.1.clone()).collect();
+    assert_eq!(
+        calls,
+        [json!({}), json!({}), json!({ "dry_run": true }), json!({})]
+    );
+    mock.stop();
+}
+
+#[test]
 fn logout_revokes_and_deletes_the_file() {
     let mock = Mock::start(Options::default());
     let env = Env::signed_in(&mock);

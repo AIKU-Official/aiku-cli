@@ -64,7 +64,7 @@ fn home_screen_snapshot() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(text, expected, "\n{text}");
     assert!(text.contains("AIKU  Command Line Interface"));
-    assert!(text.contains("명령 19개 · 실행할 수 있는 명령 17개"));
+    assert!(text.contains("명령 22개 · 실행할 수 있는 명령 20개"));
     assert!(
         text.contains("● 홍길동  ·  7기  ·  시니어  ·  회장    회장단 권한"),
         "{text}"
@@ -189,6 +189,22 @@ fn the_form_runs_a_read_and_shows_the_result() {
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Char('q'));
     assert_eq!(app.exit, Some(aiku::tui::Exit::Quit));
+}
+
+#[test]
+fn an_operation_without_arguments_runs_and_shows_an_empty_list() {
+    let mut app = app(Some(Arc::new(|name, args| {
+        assert_eq!((name, args), ("todo.list", &json!({})));
+        Ok(json!({ "count": 0, "items": [] }))
+    })));
+    assert!(app.open("todo.list"));
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("aiku todo list"), "{text}");
+    key(&mut app, KeyCode::F(5));
+    settle(&mut app);
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("count  0"), "{text}");
+    assert!(text.contains("items  (없음)"), "{text}");
 }
 
 #[test]

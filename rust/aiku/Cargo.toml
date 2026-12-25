@@ -1,6 +1,6 @@
 [package]
 name = "aiku"
-version = "0.1.6"
+version = "0.1.7"
 description = "AIKU Command Line Interface: aiku.kr에 로그인해 AIKU DB의 연산을 실행합니다."
 edition.workspace = true
 rust-version.workspace = true
