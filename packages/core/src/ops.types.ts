@@ -109,6 +109,10 @@ export type Database = {
       members_roster: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      news_at_venue: {
+        Args: { p_names: string[]; p_venue: string }
+        Returns: boolean
+      }
       news_json: { Args: { p_id: string }; Returns: Json }
       news_kind: { Args: { p_args: Json }; Returns: string }
       news_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
