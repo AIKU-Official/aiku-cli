@@ -46,7 +46,7 @@ function exampleArgs(op: Op, example: string): Record<string, unknown> {
     const raw = values[0];
     const schema = (op.input.shape as Record<string, z.ZodType>)[key];
     expect(schema, `${example}: ${flag}`).toBeDefined();
-    const typed = raw === undefined ? [true] : [raw, Number(raw), raw.split(",").map(Number)];
+    const typed = raw === undefined ? [true] : [raw, Number(raw), raw.split(/\s*,\s*/)];
     args[key] = typed.find((value) => schema!.safeParse(value).success) ?? raw;
   }
   return args;
@@ -237,25 +237,38 @@ describe("catalog", () => {
     }
   });
 
-  it("takes each member's place among a paper's authors as integers", () => {
+  it("takes which author of a paper each member is, * for equal contribution", () => {
     for (const name of ["news.add", "news.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
       const read = (author_positions: unknown) =>
         input.safeParse({ news: ID, title: "t", members: ["홍길동", "김철수"], author_positions });
-      // 0 is a place not known; how many there are is the database's to check.
-      for (const places of [[1, 3], [0, 2], [0, 0], []]) {
+      // "0" is a place not known; an MCP client may send plain integers. How many there
+      // are, and which may repeat, is the database's to check.
+      for (const places of [
+        ["1*", "3"],
+        ["1*", "1*"],
+        ["2*", "0"],
+        ["12"],
+        [1, 3],
+        ["1*", 3],
+        [],
+      ]) {
         expect(read(places).data, `${name} ${places}`).toMatchObject({ author_positions: places });
       }
-      for (const places of [[-1, 2], [1.5], ["1", "3"], "1, 3", 1, null]) {
+      for (const places of [
+        ["0*"],
+        ["*"],
+        ["1**"],
+        ["-1"],
+        ["1저자"],
+        [""],
+        [-1],
+        [1.5],
+        "1*, 3",
+        1,
+      ]) {
         expect(read(places).success, `${name} ${places}`).toBe(false);
       }
-      const schema = z.toJSONSchema(input, { io: "input" }) as {
-        properties: Record<string, object>;
-      };
-      expect(schema.properties.author_positions, name).toMatchObject({
-        type: "array",
-        items: { type: "integer", minimum: 0 },
-      });
     }
   });
 

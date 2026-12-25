@@ -463,25 +463,27 @@ mod tests {
     }
 
     #[test]
-    fn a_list_of_integers_is_sent_as_integers() {
+    fn a_list_of_text_or_integers_is_sent_as_text() {
         let input = json!({
             "type": "object",
             "properties": { "author_positions": {
                 "type": "array",
-                "items": { "type": "integer", "minimum": 0, "maximum": 9007199254740991_i64 }
+                "items": { "anyOf": [
+                    { "type": "string", "pattern": r"^(0|[1-9][0-9]{0,3}\*?)$" },
+                    { "type": "integer", "minimum": 0, "maximum": 9999 }
+                ] }
             } }
         });
         let fields = fields(&input);
         assert_eq!(fields[0].flag(), "author-positions");
-        assert_eq!(fields[0].type_label(), "integer[]");
-        for typed in ["1, 3", "1,3", "[1, 3]"] {
-            assert_eq!(fields[0].parse_list(typed), Ok(vec![json!(1), json!(3)]));
+        assert_eq!(fields[0].type_label(), "text[]");
+        for typed in ["1*, 3", "1*,3", r#"["1*", "3"]"#] {
+            assert_eq!(
+                fields[0].parse_list(typed),
+                Ok(vec![json!("1*"), json!("3")])
+            );
         }
-        assert_eq!(fields[0].parse_list("0"), Ok(vec![json!(0)]));
-        assert_eq!(
-            fields[0].parse_list("1, 제3저자"),
-            Err("정수여야 합니다".into())
-        );
+        assert_eq!(fields[0].parse_list("0"), Ok(vec![json!("0")]));
     }
 
     #[test]

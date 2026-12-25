@@ -60,12 +60,13 @@ const newsFields = {
     .describe(
       '논문의 전체 저자 수 또는 수상 팀의 전체 인원수. 회원과 명단에 없는 사람을 모두 포함합니다. 명단에 없는 저자가 있는 논문에는 항상 지정해야 합니다. 사이트에는 회원 이름 뒤에 나머지 인원이 "외 N인"으로 표시됩니다. members의 회원 수보다 작은 값은 거부하며, 0을 지정하면 값을 비웁니다.',
     ),
-  // Only a list, not also text as other lists are: the command then sends integers too.
   author_positions: z
-    .array(z.number().int().min(0))
+    .array(
+      z.union([z.string().regex(/^(0|[1-9][0-9]{0,3}\*?)$/), z.number().int().min(0).max(9999)]),
+    )
     .optional()
     .describe(
-      "논문의 저자 목록에서 각 회원이 몇 번째 저자인지를 나타내는 정수 목록. members와 같은 순서, 같은 개수로 지정합니다. 예: [1, 3]은 첫 번째 회원이 제1저자, 두 번째 회원이 제3저자임을 의미합니다. 순서를 모르는 회원은 0으로 지정하며, 0은 기존 값도 비웁니다. 논문에 표기된 저자 순서를 기준으로 하며 공동 기여(equal contribution)는 기록하지 않습니다. 논문(paper)에만 사용하며 사이트에는 회원 이름 옆에 위 첨자로 표시됩니다. members 없이 지정한 경우, 0이 아닌 값이 중복되거나 people_count보다 큰 경우에는 거부합니다. news_update에서 members만 지정하면 목록에 남는 회원의 기존 값을 유지합니다.",
+      '논문에서 각 회원이 몇 저자인지를 나타내는 목록. members와 같은 순서, 같은 개수로 지정합니다. "1"은 단독 제1저자, "1*"는 공동 제1저자입니다. 공동 제1저자는 표기된 위치와 관계없이 모두 "1*"로 지정하고, 논문이 여러 저자를 동등한 제2저자로 명시한 경우에는 "2*"로 지정합니다. 동등 기여 표시가 없는 저자는 저자 목록에 표기된 순번으로 지정합니다. 예: 공동 제1저자 두 명의 다음 저자는 "3". 논문에 별도로 명시된 순서가 있으면 그에 따릅니다. 동등 기여 여부는 논문의 표기(equal contribution)를 확인하여 지정합니다. "0"은 순서를 알 수 없음을 의미하며 기존 값을 비웁니다. 논문(paper)에만 사용하며 사이트에는 회원 이름 옆에 위 첨자로 표시됩니다. members 없이 지정한 경우, *가 없는 값이 중복되거나("0" 제외) people_count보다 큰 값이 있는 경우에는 거부합니다. news_update에서 members만 지정하면 목록에 남는 회원의 기존 값을 유지합니다.',
     ),
   summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
   published_on: partialDate
@@ -220,13 +221,13 @@ export const siteWriteOps = [
     rpc: rpc("news_add"),
     examples: [
       'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
-      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --author-positions "1, 3" --people-count 5',
+      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --author-positions "1*, 3" --people-count 5',
       'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
       'aiku news add --kind award --title "가나다 챌린지 2위" --published-on 2024',
     ],
     requests: [
       "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
-      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자 5명 중 홍길동이 1저자, 김철수가 3저자야, 소식에 올려줘",
+      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자 5명 중 홍길동이 공동 1저자, 김철수가 3저자야, 소식에 올려줘",
       "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
       "2024년 가나다 챌린지 2위도 올려줘, 날짜는 몰라서 연도만",
     ],
