@@ -221,6 +221,22 @@ describe("catalog", () => {
     }
   });
 
+  it("counts everyone on a paper or a team, members or not", () => {
+    for (const name of ["news.add", "news.update"]) {
+      const { input } = catalog.find((op) => op.name === name)!;
+      const read = (people_count: unknown) =>
+        input.safeParse({ news: ID, title: "t", people_count });
+      // 0 clears it; fewer than the members listed is the database's to refuse.
+      for (const count of [0, 1, 5, 1000]) {
+        expect(read(count).data, `${name} ${count}`).toMatchObject({ people_count: count });
+      }
+      for (const count of [-1, 1.5, 1001, "5", null]) {
+        expect(read(count).success, `${name} ${count}`).toBe(false);
+      }
+      expect(read(undefined).success, name).toBe(true);
+    }
+  });
+
   it("takes a news item's date as a year, a month or a day", () => {
     for (const name of ["news.add", "news.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;

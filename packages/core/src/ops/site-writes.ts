@@ -42,7 +42,7 @@ const NEWS_PAGES =
   "논문(paper)은 Publications 페이지에, 수상(award)과 일반 소식(notice)은 News 페이지에 표시되며, 홈에는 종류와 관계없이 최신 소식이 표시됩니다.";
 
 const NEWS_MEMBERS =
-  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없습니다.';
+  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
 
 const newsFields = {
   venue: z
@@ -50,6 +50,15 @@ const newsFields = {
     .optional()
     .describe(
       '논문은 채택된 학회 또는 저널(예: "EMNLP 2026"), 수상은 대회의 주최 기관. ""을 지정하면 값을 비웁니다.',
+    ),
+  people_count: z
+    .number()
+    .int()
+    .min(0)
+    .max(1000)
+    .optional()
+    .describe(
+      '논문의 전체 저자 수 또는 수상 팀의 전체 인원수. 회원과 명단에 없는 사람을 모두 포함합니다. 명단에 없는 저자가 있는 논문에는 항상 지정해야 합니다. 사이트에는 회원 이름 뒤에 나머지 인원이 "외 N인"으로 표시됩니다. members의 회원 수보다 작은 값은 거부하며, 0을 지정하면 값을 비웁니다.',
     ),
   summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
   published_on: partialDate
@@ -204,13 +213,13 @@ export const siteWriteOps = [
     rpc: rpc("news_add"),
     examples: [
       'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
-      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수"',
+      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --people-count 5',
       'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
       'aiku news add --kind award --title "가나다 챌린지 2위" --published-on 2024',
     ],
     requests: [
       "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
-      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 소식에 올려줘",
+      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자는 모두 5명이야, 소식에 올려줘",
       "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
       "2024년 가나다 챌린지 2위도 올려줘, 날짜는 몰라서 연도만",
     ],
@@ -218,7 +227,7 @@ export const siteWriteOps = [
   defineOp({
     name: "news.update",
     summary:
-      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원을 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
+      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({

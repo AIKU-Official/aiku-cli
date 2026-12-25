@@ -449,6 +449,20 @@ mod tests {
     }
 
     #[test]
+    fn a_count_that_zero_clears_takes_zero() {
+        let input = json!({
+            "type": "object",
+            "properties": { "people_count": { "type": "integer", "minimum": 0, "maximum": 1000 } }
+        });
+        let fields = fields(&input);
+        assert_eq!(fields[0].flag(), "people-count");
+        assert_eq!(fields[0].parse("0"), Ok(json!(0)));
+        assert_eq!(fields[0].parse("5"), Ok(json!(5)));
+        assert_eq!(fields[0].parse("-1"), Err("0 이상이어야 합니다".into()));
+        assert_eq!(fields[0].parse("1001"), Err("1000 이하여야 합니다".into()));
+    }
+
+    #[test]
     fn a_date_known_to_the_year_stays_text() {
         let input = json!({
             "type": "object",
