@@ -152,7 +152,7 @@ export const calendarWriteOps = [
   defineOp({
     name: "sessions.remove",
     summary:
-      "선택한 일정을 삭제합니다. 해당 일정의 출결, 발표, 리뷰도 함께 삭제되므로 먼저 dry_run으로 삭제되는 건수를 제시해야 합니다.",
+      "선택한 일정을 삭제합니다. 해당 일정의 출결과 발표(발표자료 포함)도 함께 삭제되므로 먼저 dry_run으로 삭제되는 건수를 제시해야 합니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({ ...sessionSelector, dry_run: dryRun }),

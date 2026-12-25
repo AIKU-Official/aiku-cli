@@ -84,7 +84,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.remove",
     summary:
-      "탈회한 회원을 명단에서 삭제합니다. 이름 또는 id로만 지정할 수 있으며 조건으로는 선택할 수 없습니다. 계정, 프로필, 직책, 출결, 활동 점수가 함께 삭제되고 프로젝트, 발표, 리뷰에는 이름만 남습니다. 먼저 dry_run으로 함께 삭제되는 항목을 제시해야 합니다.",
+      "탈회한 회원을 명단에서 삭제합니다. 이름 또는 id로만 지정할 수 있으며 조건으로는 선택할 수 없습니다. 계정, 프로필, 직책, 출결, 활동 점수가 함께 삭제되고 프로젝트, 발표, AIKUTHON 기록에는 이름만 남습니다. 먼저 dry_run으로 함께 삭제되는 항목을 제시해야 합니다.",
     capability: "members:write",
     risk: "low",
     input: z.object({

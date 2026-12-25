@@ -94,7 +94,7 @@ export const scheduleOps = [
   defineOp({
     name: "talks.move",
     summary:
-      "발표 하나를 다른 회차로 이동하거나(to) 두 발표자의 순서를 교환합니다(swap_with). 제목과 발표자료도 함께 이동합니다. 리뷰가 등록된 발표는 이동할 수 없습니다.",
+      "발표 하나를 다른 회차로 이동하거나(to) 두 발표자의 순서를 교환합니다(swap_with). 제목과 발표자료도 함께 이동합니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({

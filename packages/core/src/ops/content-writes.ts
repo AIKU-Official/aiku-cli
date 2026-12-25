@@ -59,7 +59,7 @@ const force = z
   .boolean()
   .optional()
   .describe(
-    "연결된 데이터(발표자료와 사진 파일, 리뷰, 태그 연결)를 함께 삭제합니다. 파일은 야간 저장소 정리 작업에서 삭제되며, 이후에는 복구할 수 없습니다.",
+    "연결된 데이터(발표자료와 사진 파일, 태그 연결)를 함께 삭제합니다. 파일은 야간 저장소 정리 작업에서 삭제되며, 이후에는 복구할 수 없습니다.",
   );
 
 /** How an agent sends files, said once for every operation that takes them. */
@@ -158,8 +158,7 @@ export const contentWriteOps = [
   }),
   defineOp({
     name: "talks.remove",
-    summary:
-      "발표를 삭제합니다. 발표자료 또는 리뷰가 있는 발표는 force를 지정해야 하며, 리뷰가 있는 경우 리뷰 권한(회장단)도 필요합니다.",
+    summary: "발표를 삭제합니다. 발표자료가 있는 발표는 force를 지정해야 합니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({
