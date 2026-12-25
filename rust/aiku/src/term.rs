@@ -8,7 +8,7 @@ use anstyle::{Effects, Style};
 
 use crate::colors::{self, anstyle_color, Depth, Rgb};
 use crate::error::Failure;
-use crate::render::{Line, Tone};
+use crate::render::{Line, Tone, NO_LIMIT};
 use crate::{bigtext, logo};
 
 pub fn depth() -> Depth {
@@ -30,7 +30,7 @@ pub fn stdin_is_tty() -> bool {
 /// The terminal's width, or no limit when output goes to a file or a pipe.
 pub fn width() -> usize {
     if !stdout_is_tty() {
-        return usize::MAX;
+        return NO_LIMIT;
     }
     crossterm::terminal::size()
         .map(|(w, _)| usize::from(w))

@@ -839,17 +839,10 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
 
 /// A member as `이름(8기)`, or the value as text when it is no member object.
 fn member_label(member: &Value) -> String {
-    match (
-        member.get("name").and_then(Value::as_str),
-        member.get("generation").and_then(Value::as_str),
-    ) {
-        (Some(name), Some(generation)) => format!("{name}({generation})"),
-        (Some(name), None) => name.to_string(),
-        _ => match member {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        },
-    }
+    render::person_label(member).unwrap_or_else(|| match member {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    })
 }
 
 /// The line after a write that was kept: how to take it back.

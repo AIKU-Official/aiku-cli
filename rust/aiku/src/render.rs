@@ -1,6 +1,12 @@
 //! A result as lines a person reads: a table for a list of rows, `key  value` lines for
 //! an object. Widths are display widths, so Korean lines up. The CLI prints these lines
 //! with colour; the TUI shows the same lines in its result view.
+//!
+//! In a limited width a table is only for rows it can show readably: columns without a
+//! value are left out, and text may be cut, but a value without spaces (an id, an address,
+//! a date) never is, since a part of it is of no use. Rows that need more room than there
+//! is are each a block of `key  value` lines with every value whole. Without a limit (a
+//! file or a pipe) every column and nested value is printed as it came.
 
 use serde_json::{Map, Value};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -22,6 +28,16 @@ pub struct Seg {
 
 pub type Line = Vec<Seg>;
 
+/// A width that sets no limit: output to a file or a pipe.
+pub const NO_LIMIT: usize = usize::MAX;
+
+/// Text in a table is not cut shorter than this, so that a title can still be told.
+const TEXT_FLOOR: usize = 20;
+/// Nor is a column's own name.
+const HEADER_FLOOR: usize = 8;
+/// The widest a table's column gets when there is no limit.
+const UNLIMITED_CELL: usize = 60;
+
 fn seg(text: impl Into<String>, tone: Tone) -> Seg {
     Seg {
         text: text.into(),
@@ -34,7 +50,7 @@ pub fn plain(line: &Line) -> String {
     line.iter().map(|s| s.text.as_str()).collect()
 }
 
-/// Renders a value to fit `width` columns (`usize::MAX` for no limit).
+/// Renders a value to fit `width` columns ([`NO_LIMIT`] for a file or a pipe).
 pub fn render(value: &Value, width: usize) -> Vec<Line> {
     let mut out = Vec::new();
     match value {
@@ -44,7 +60,9 @@ pub fn render(value: &Value, width: usize) -> Vec<Line> {
         Value::Array(items) if items.iter().all(Value::is_object) => {
             let rows: Vec<&Map<String, Value>> =
                 items.iter().filter_map(Value::as_object).collect();
-            table(&rows, 0, width, &mut out);
+            if !list(&rows, 0, width, &mut out) {
+                out.push(Vec::new());
+            }
             out.push(vec![seg(format!("{}건", rows.len()), Tone::Muted)]);
         }
         other => block(other, 0, width, &mut out),
@@ -70,7 +88,7 @@ fn block(value: &Value, indent: usize, width: usize, out: &mut Vec<Line>) {
         Value::Array(items) if items.iter().all(Value::is_object) => {
             let rows: Vec<&Map<String, Value>> =
                 items.iter().filter_map(Value::as_object).collect();
-            table(&rows, indent, width, out);
+            list(&rows, indent, width, out);
         }
         Value::Array(items) if items.iter().all(is_scalar) => {
             for item in items {
@@ -129,21 +147,13 @@ fn object(map: &Map<String, Value>, indent: usize, width: usize, out: &mut Vec<L
             nested.push((key, value));
             continue;
         }
-        let text = cell_text(value);
-        let pieces = wrap(&text, value_width);
-        for (i, piece) in pieces.into_iter().enumerate() {
-            let label = if i == 0 {
-                pad_right(&fit(key, key_width), key_width)
-            } else {
-                pad_left(key_width)
-            };
-            out.push(vec![
-                seg(pad_left(indent), Tone::Plain),
-                seg(label, Tone::Key),
-                seg("  ", Tone::Plain),
-                seg(piece, tone_of(value)),
-            ]);
-        }
+        pair(
+            key,
+            &cell_text(value),
+            tone_of(value),
+            (indent, key_width, value_width),
+            out,
+        );
     }
     for (key, value) in nested {
         if !out.is_empty() {
@@ -162,7 +172,32 @@ fn object(map: &Map<String, Value>, indent: usize, width: usize, out: &mut Vec<L
     }
 }
 
-fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Vec<Line>) {
+/// One `key  value` line, and lines under it for the rest of a long value.
+fn pair(
+    key: &str,
+    text: &str,
+    tone: Tone,
+    (indent, key_width, value_width): (usize, usize, usize),
+    out: &mut Vec<Line>,
+) {
+    for (i, piece) in wrap(text, value_width).into_iter().enumerate() {
+        let label = if i == 0 {
+            pad_right(&fit(key, key_width), key_width)
+        } else {
+            pad_left(key_width)
+        };
+        out.push(vec![
+            seg(pad_left(indent), Tone::Plain),
+            seg(label, Tone::Key),
+            seg("  ", Tone::Plain),
+            seg(piece, tone),
+        ]);
+    }
+}
+
+/// Rows of the same kind: a table when it shows them readably, else a block for each.
+/// Answers whether it was a table.
+fn list(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Vec<Line>) -> bool {
     let mut columns: Vec<&str> = Vec::new();
     for row in rows {
         for key in row.keys() {
@@ -171,6 +206,66 @@ fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Ve
             }
         }
     }
+    if width != NO_LIMIT {
+        let kept: Vec<&str> = columns
+            .iter()
+            .copied()
+            .filter(|c| rows.iter().any(|row| row.get(*c).is_some_and(has_value)))
+            .collect();
+        if !kept.is_empty() {
+            columns = kept;
+        }
+    }
+    let fits = table(rows, &columns, indent, width, out);
+    if !fits {
+        blocks(rows, &columns, indent, width, out);
+    }
+    fits
+}
+
+fn has_value(value: &Value) -> bool {
+    !matches!(value, Value::Null) && value.as_str() != Some("")
+}
+
+/// Each row as `key  value` lines with its values whole, a blank line between rows. What
+/// a row has no value for is left out of its block.
+fn blocks(
+    rows: &[&Map<String, Value>],
+    columns: &[&str],
+    indent: usize,
+    width: usize,
+    out: &mut Vec<Line>,
+) {
+    let key_width = columns.iter().map(|c| c.width()).max().unwrap_or(0).min(24);
+    let value_width = width.saturating_sub(indent + key_width + 2).max(16);
+    for (i, row) in rows.iter().enumerate() {
+        if i > 0 {
+            out.push(Vec::new());
+        }
+        for column in columns {
+            if let Some(value) = row.get(*column).filter(|v| has_value(v)) {
+                pair(
+                    column,
+                    &compact(value),
+                    tone_of(value),
+                    (indent, key_width, value_width),
+                    out,
+                );
+            }
+        }
+    }
+}
+
+/// Writes the rows as a table, or answers false, writing nothing, when the width would
+/// cut them past reading.
+fn table(
+    rows: &[&Map<String, Value>],
+    columns: &[&str],
+    indent: usize,
+    width: usize,
+    out: &mut Vec<Line>,
+) -> bool {
+    let limited = width != NO_LIMIT;
     let cells: Vec<Vec<(String, Tone)>> = rows
         .iter()
         .map(|row| {
@@ -178,6 +273,7 @@ fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Ve
                 .iter()
                 .map(|c| match row.get(*c) {
                     None | Some(Value::Null) => ("-".to_string(), Tone::Muted),
+                    Some(v) if limited => (compact(v), Tone::Plain),
                     Some(v) => (cell_text(v), Tone::Plain),
                 })
                 .collect()
@@ -207,22 +303,40 @@ fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Ve
                 .chain(std::iter::once(c.width()))
                 .max()
                 .unwrap_or(1)
-                .min(60)
+                .min(if limited { usize::MAX } else { UNLIMITED_CELL })
         })
         .collect();
     let gap = 2;
     let available = width.saturating_sub(indent);
     let total = |w: &[usize]| w.iter().sum::<usize>() + gap * w.len().saturating_sub(1);
-    while total(&widths) > available {
-        let (widest, &w) = widths
+    if total(&widths) > available {
+        let floors: Vec<usize> = columns
             .iter()
             .enumerate()
-            .max_by_key(|(_, w)| **w)
-            .expect("at least one column");
-        if w <= 4 {
-            break;
+            .map(|(i, c)| {
+                cells
+                    .iter()
+                    .map(|row| match row[i].0.as_str() {
+                        text if text.contains(' ') => text.width().min(TEXT_FLOOR),
+                        whole => whole.width(),
+                    })
+                    .chain(std::iter::once(c.width().min(HEADER_FLOOR)))
+                    .max()
+                    .unwrap_or(1)
+            })
+            .collect();
+        if total(&floors) > available {
+            return false;
         }
-        widths[widest] = w - 1;
+        while total(&widths) > available {
+            let (widest, _) = widths
+                .iter()
+                .enumerate()
+                .filter(|(i, w)| **w > floors[*i])
+                .max_by_key(|(_, w)| **w)
+                .expect("the floors fit, so a column is wider than its own");
+            widths[widest] -= 1;
+        }
     }
     let line_of = |texts: Vec<(String, Tone)>| -> Line {
         let mut line = vec![seg(pad_left(indent), Tone::Plain)];
@@ -256,6 +370,7 @@ fn table(rows: &[&Map<String, Value>], indent: usize, width: usize, out: &mut Ve
     for row in cells {
         out.push(line_of(row));
     }
+    true
 }
 
 fn scalar_text(value: &Value) -> String {
@@ -280,6 +395,74 @@ fn cell_text(value: &Value) -> String {
         Value::String(s) => s.replace(['\n', '\r', '\t'], " "),
         scalar => scalar_text(scalar),
     }
+}
+
+/// A value on one line for a reader: people as their names, any other nested value as
+/// what it holds (`2024 3, 2025 5`). `--json` has it as it came.
+fn compact(value: &Value) -> String {
+    match value {
+        Value::Array(items) if !items.is_empty() => {
+            let parts: Vec<String> = items.iter().map(compact_item).collect();
+            parts.join(", ")
+        }
+        Value::Object(map) if !map.is_empty() => {
+            if is_person(map) {
+                return person_label(value).unwrap_or_default();
+            }
+            let pairs: Vec<String> = map
+                .iter()
+                .filter(|(_, v)| has_value(v))
+                .map(|(key, v)| format!("{key} {}", nested(v)))
+                .collect();
+            pairs.join(", ")
+        }
+        other => cell_text(other),
+    }
+}
+
+/// One of a list: its rows are alike, so their keys are not repeated, but for a yes or no,
+/// which says nothing without its key.
+fn compact_item(item: &Value) -> String {
+    match item {
+        Value::Object(map) if !map.is_empty() && !is_person(map) => {
+            let values: Vec<String> = map
+                .iter()
+                .filter(|(_, v)| has_value(v))
+                .map(|(key, v)| match v {
+                    Value::Bool(_) => format!("{key} {v}"),
+                    _ => nested(v),
+                })
+                .collect();
+            values.join(" ")
+        }
+        _ => nested(item),
+    }
+}
+
+/// A value inside another one: in brackets when it holds values of its own.
+fn nested(value: &Value) -> String {
+    match value {
+        Value::Object(map) if is_person(map) => compact(value),
+        Value::Array(items) if !items.is_empty() => format!("({})", compact(value)),
+        Value::Object(map) if !map.is_empty() => format!("({})", compact(value)),
+        _ => cell_text(value),
+    }
+}
+
+/// Whether an object is one of the people the operations answer with: a name, with the
+/// member it is or the generation. A track or a tag has a name too, but neither of these.
+fn is_person(map: &Map<String, Value>) -> bool {
+    map.get("name").is_some_and(Value::is_string)
+        && (map.contains_key("member_id") || map.contains_key("generation"))
+}
+
+/// Someone as `이름(8기)`, or the name alone where the answer has no generation.
+pub fn person_label(value: &Value) -> Option<String> {
+    let name = value.get("name")?.as_str()?;
+    Some(match value.get("generation").and_then(Value::as_str) {
+        Some(generation) => format!("{name}({generation})"),
+        None => name.to_string(),
+    })
 }
 
 fn tone_of(value: &Value) -> Tone {
@@ -442,6 +625,155 @@ mod tests {
         let row = plain(&lines[2]);
         assert!(row.contains('…'));
         assert!(row.width() <= 24, "{row}");
+    }
+
+    const ID: &str = "00000000-0000-4000-8000-000000000001";
+    const WIDTHS: [usize; 3] = [80, 100, 160];
+
+    /// Papers in the order the database answers keys in, one with fewer links.
+    fn papers() -> Value {
+        let authors = json!([
+            { "name": "홍길동", "member_id": ID, "author_position": "1*" },
+            { "name": "김철수", "member_id": ID, "author_position": "3" }
+        ]);
+        json!({ "count": 2, "papers": [
+            {
+                "id": ID, "title": "Efficient Diffusion for Korean Text with Shared Attention",
+                "venue": "CVPR 2026 Highlight", "members": authors, "summary": null, "note": "",
+                "arxiv_url": "https://arxiv.org/abs/2608.00000",
+                "github_url": "https://github.com/example/efficient-diffusion",
+                "people_count": 5, "published_on": "2026-08-20"
+            },
+            {
+                "id": ID, "title": "한국어 그래프 모델", "venue": "EMNLP 2025", "members": authors,
+                "summary": null, "note": "", "arxiv_url": "https://arxiv.org/abs/2508.00000",
+                "github_url": null, "people_count": 2, "published_on": "2025"
+            }
+        ] })
+    }
+
+    fn within(lines: &[String], width: usize) {
+        for line in lines {
+            assert!(line.width() <= width, "{} > {width}: {line}", line.width());
+        }
+    }
+
+    #[test]
+    fn rows_too_wide_to_read_as_a_table_are_blocks_with_whole_values() {
+        for width in WIDTHS {
+            let text = text(&render(&papers(), width));
+            within(&text, width);
+            assert_eq!(
+                text[2..],
+                [
+                    "papers 2건",
+                    "  id            00000000-0000-4000-8000-000000000001",
+                    "  title         Efficient Diffusion for Korean Text with Shared Attention",
+                    "  venue         CVPR 2026 Highlight",
+                    "  members       홍길동, 김철수",
+                    "  arxiv_url     https://arxiv.org/abs/2608.00000",
+                    "  github_url    https://github.com/example/efficient-diffusion",
+                    "  people_count  5",
+                    "  published_on  2026-08-20",
+                    "",
+                    "  id            00000000-0000-4000-8000-000000000001",
+                    "  title         한국어 그래프 모델",
+                    "  venue         EMNLP 2025",
+                    "  members       홍길동, 김철수",
+                    "  arxiv_url     https://arxiv.org/abs/2508.00000",
+                    "  people_count  2",
+                    "  published_on  2025",
+                ],
+                "{width}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_table_leaves_out_empty_columns_and_cuts_text_but_never_an_id() {
+        let rows = json!([
+            { "id": ID, "title": "가나다라 경진대회에서 받은 아주 긴 이름의 최우수상", "note": null,
+              "venue": "", "members": [{ "name": "홍길동", "member_id": ID }], "held_on": "2026-10-19" },
+            { "id": ID, "title": "AI Contest 2등", "note": null,
+              "venue": "", "members": [{ "name": "이영희", "generation": "8기" }], "held_on": "2024" }
+        ]);
+        for width in WIDTHS {
+            let text = text(&render(&rows, width));
+            within(&text, width);
+            let all = text.join("\n");
+            assert!(!all.contains("note") && !all.contains("venue"), "{all}");
+            assert_eq!(all.matches(ID).count(), 2, "{all}");
+            assert!(
+                all.contains("이영희(8기)") && all.contains("2026-10-19"),
+                "{all}"
+            );
+            assert_eq!(text[1].starts_with("──"), width >= 100, "{all}");
+            assert!(text[text.len() - 1] == "2건", "{all}");
+            assert_eq!(all.contains('…'), width == 100, "{all}");
+            if width >= 100 {
+                // The dates start in one column, whatever the widths of the Korean before.
+                let at = |line: &str, what: &str| line[..line.find(what).unwrap()].width();
+                assert_eq!(at(&text[0], "held_on"), at(&text[2], "2026-10-19"), "{all}");
+                assert_eq!(at(&text[2], "2026-10-19"), at(&text[3], "2024"), "{all}");
+                assert!(text[1].width() <= width, "{all}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrow_table_is_the_same_at_every_width() {
+        let rows = json!([{ "name": "LLM", "projects": 12 }, { "name": "비전", "projects": 3 }]);
+        for width in WIDTHS {
+            assert_eq!(
+                text(&render(&rows, width)),
+                [
+                    "name  projects",
+                    "──────────────",
+                    "LLM         12",
+                    "비전         3",
+                    "2건"
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn nested_values_in_a_cell_are_compact() {
+        for (value, shown) in [
+            (
+                json!([{ "year": 2024, "count": 3 }, { "year": 2025, "count": 5 }]),
+                "2024 3, 2025 5",
+            ),
+            (json!({ "present": 20, "late": 2 }), "present 20, late 2"),
+            (
+                json!([{ "title": "발표", "speakers": [{ "name": "홍길동", "member_id": ID }], "done": false }]),
+                "발표 (홍길동) done false",
+            ),
+            (
+                json!({ "name": "김철수", "generation": "8기" }),
+                "김철수(8기)",
+            ),
+            // A name alone does not make a person: what else it holds is shown.
+            (json!([{ "name": "자유 트랙", "teams": 4 }]), "자유 트랙 4"),
+            (json!([]), "(없음)"),
+        ] {
+            assert_eq!(compact(&value), shown);
+        }
+    }
+
+    #[test]
+    fn output_without_a_limit_keeps_every_column_and_value() {
+        let answer = papers();
+        let text = text(&render(&answer, NO_LIMIT));
+        for column in answer["papers"][0].as_object().unwrap().keys() {
+            assert!(text[3].contains(column.as_str()), "{column}");
+        }
+        assert_eq!(text.len(), 7);
+        assert!(
+            text[5].contains(r#"[{"name":"홍길동","member_id":"#),
+            "{}",
+            text[5]
+        );
     }
 
     #[test]
