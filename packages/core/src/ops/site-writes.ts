@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { date, dryRun, guests, list, oneMember, rpc, season, SEASONS } from "../fields";
+import {
+  date,
+  dryRun,
+  guests,
+  list,
+  oneMember,
+  partialDate,
+  rpc,
+  season,
+  SEASONS,
+} from "../fields";
 
 /**
  * What the public site shows and an officer keeps up to date: news, recruiting
@@ -38,9 +48,11 @@ const newsFields = {
       '논문은 채택된 학회 또는 저널(예: "EMNLP 2026"), 수상은 대회의 주최 기관. ""을 지정하면 값을 비웁니다.',
     ),
   summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
-  published_on: clearableDate(
-    '날짜(YYYY-MM-DD). 논문은 채택일, 수상은 수상일, 일반 소식은 게시일. news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.',
-  ),
+  published_on: partialDate
+    .optional()
+    .describe(
+      `${partialDate.description} 논문은 채택일, 수상은 수상일, 일반 소식은 게시일. news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.`,
+    ),
   link_url: z
     .string()
     .optional()
@@ -156,7 +168,7 @@ export const siteWriteOps = [
   defineOp({
     name: "news.list",
     summary:
-      "소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. 날짜의 최신순이며 날짜가 없는 소식은 마지막에 표시합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.",
+      "소식(논문, 수상, 일반 소식)을 종류 또는 관련 회원으로 조회합니다. 날짜의 최신순이며 날짜가 없는 소식은 마지막에 표시합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.",
     capability: "news:read",
     risk: "read",
     input: z.object({
@@ -192,11 +204,13 @@ export const siteWriteOps = [
       'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
       'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수"',
       'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
+      'aiku news add --kind award --title "가나다 챌린지 2위" --published-on 2024',
     ],
     requests: [
       "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
       "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 소식에 올려줘",
       "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
+      "2024년 가나다 챌린지 2위도 올려줘, 날짜는 몰라서 연도만",
     ],
   }),
   defineOp({

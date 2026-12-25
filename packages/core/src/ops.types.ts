@@ -117,6 +117,7 @@ export type Database = {
         Args: { p_news: string; p_people: Json }
         Returns: undefined
       }
+      news_published: { Args: { p_args: Json }; Returns: Json }
       news_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }

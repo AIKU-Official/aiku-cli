@@ -447,4 +447,19 @@ mod tests {
         assert_eq!(fields[0].kind, Kind::String);
         assert_eq!(fields[0].parse("3-4").unwrap(), json!("3-4"));
     }
+
+    #[test]
+    fn a_date_known_to_the_year_stays_text() {
+        let input = json!({
+            "type": "object",
+            "properties": { "published_on": {
+                "type": "string",
+                "pattern": r"^(\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?)?$"
+            } }
+        });
+        let fields = fields(&input);
+        for typed in ["2024", "2024-10", "2024-10-19", ""] {
+            assert_eq!(fields[0].parse(typed), Ok(json!(typed)));
+        }
+    }
 }

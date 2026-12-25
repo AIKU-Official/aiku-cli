@@ -221,6 +221,46 @@ describe("catalog", () => {
     }
   });
 
+  it("takes a news item's date as a year, a month or a day", () => {
+    for (const name of ["news.add", "news.update"]) {
+      const { input } = catalog.find((op) => op.name === name)!;
+      const read = (published_on: unknown) =>
+        input.safeParse({ news: ID, title: "t", published_on });
+      for (const value of ["2024", "2024-10", "2024-10-19", "2024-02-29", ""]) {
+        expect(read(value).data, `${name} ${value}`).toMatchObject({ published_on: value });
+      }
+      for (const value of [
+        "24",
+        "2024-1",
+        "2024-00",
+        "2024-13",
+        "2024-10-00",
+        "2024-10-32",
+        "2024-13-01",
+        "2023-02-29",
+        "2024-04-31",
+        "2024.10",
+        "2024-10-19 ",
+        2024,
+      ]) {
+        expect(read(value).success, `${name} ${value}`).toBe(false);
+      }
+      expect(read("2024-04-31").error?.issues.map((issue) => issue.message)).toEqual([
+        "존재하지 않는 날짜입니다.",
+      ]);
+      expect(read("2024-13-01").error?.issues).toHaveLength(1);
+      // Plain text in the JSON Schema too, which the CLI and the MCP server read.
+      const schema = z.toJSONSchema(input, { io: "input" }) as {
+        properties: Record<string, object>;
+      };
+      expect(schema.properties.published_on, name).toMatchObject({ type: "string" });
+    }
+    // A day that others need whole stays whole.
+    const { input } = catalog.find((op) => op.name === "recruitments.update")!;
+    expect(input.safeParse({ generation: 10, closes_on: "2027" }).success).toBe(false);
+    expect(input.safeParse({ generation: 10, announced_from: "2027-03" }).success).toBe(false);
+  });
+
   it("takes a schedule as rows or as a table of text", () => {
     const set = catalog.find((op) => op.name === "schedule.set")!;
     const base = { season: "27-1", kind: "seminar" };

@@ -44,6 +44,24 @@ export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .describe("날짜(YYYY-MM-DD). 예: 2026-12-22.");
+/**
+ * A day known only as far as its year or month: 2024, 2024-10 or 2024-10-19, kept
+ * and given back as precisely as it was written. "" clears it. One pattern, so that
+ * an agent and the command line read it as plain text; whether the day exists
+ * (2024-02-30) is checked apart.
+ */
+export const partialDate = z
+  .string()
+  .regex(/^(\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?)?$/, {
+    error: "날짜는 YYYY, YYYY-MM 또는 YYYY-MM-DD 형식이어야 합니다.",
+    abort: true,
+  })
+  .refine((value) => value.length < 10 || z.iso.date().safeParse(value).success, {
+    error: "존재하지 않는 날짜입니다.",
+  })
+  .describe(
+    "날짜(YYYY-MM-DD). 정확한 날짜를 모르면 연도(YYYY) 또는 연·월(YYYY-MM)만 지정합니다. 예: 2024, 2024-10, 2024-10-19.",
+  );
 
 /**
  * The standing values a command picks from, each list here once: lowercase English

@@ -423,6 +423,17 @@ mod tests {
     }
 
     #[test]
+    fn a_date_is_shown_as_precisely_as_it_is_kept() {
+        let lines = render(
+            &json!([{ "published_on": "2024" }, { "published_on": "2024-10" }, { "published_on": "2024-10-19" }]),
+            80,
+        );
+        let text = text(&lines);
+        let shown: Vec<&str> = text[2..5].iter().map(|line| line.trim()).collect();
+        assert_eq!(shown, ["2024", "2024-10", "2024-10-19"]);
+    }
+
+    #[test]
     fn narrow_tables_cut_cells_with_an_ellipsis() {
         let lines = render(
             &json!([{ "summary": "아주 긴 설명이 들어가는 칸입니다 아주 긴 설명", "n": 1 }]),
