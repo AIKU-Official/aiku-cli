@@ -46,7 +46,7 @@ function exampleArgs(op: Op, example: string): Record<string, unknown> {
     const raw = values[0];
     const schema = (op.input.shape as Record<string, z.ZodType>)[key];
     expect(schema, `${example}: ${flag}`).toBeDefined();
-    const typed = raw === undefined ? [true] : [raw, Number(raw)];
+    const typed = raw === undefined ? [true] : [raw, Number(raw), raw.split(",").map(Number)];
     args[key] = typed.find((value) => schema!.safeParse(value).success) ?? raw;
   }
   return args;
@@ -234,6 +234,28 @@ describe("catalog", () => {
         expect(read(count).success, `${name} ${count}`).toBe(false);
       }
       expect(read(undefined).success, name).toBe(true);
+    }
+  });
+
+  it("takes each member's place among a paper's authors as integers", () => {
+    for (const name of ["news.add", "news.update"]) {
+      const { input } = catalog.find((op) => op.name === name)!;
+      const read = (author_positions: unknown) =>
+        input.safeParse({ news: ID, title: "t", members: ["홍길동", "김철수"], author_positions });
+      // 0 is a place not known; how many there are is the database's to check.
+      for (const places of [[1, 3], [0, 2], [0, 0], []]) {
+        expect(read(places).data, `${name} ${places}`).toMatchObject({ author_positions: places });
+      }
+      for (const places of [[-1, 2], [1.5], ["1", "3"], "1, 3", 1, null]) {
+        expect(read(places).success, `${name} ${places}`).toBe(false);
+      }
+      const schema = z.toJSONSchema(input, { io: "input" }) as {
+        properties: Record<string, object>;
+      };
+      expect(schema.properties.author_positions, name).toMatchObject({
+        type: "array",
+        items: { type: "integer", minimum: 0 },
+      });
     }
   });
 

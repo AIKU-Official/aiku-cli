@@ -42,7 +42,7 @@ const NEWS_PAGES =
   "논문(paper)은 Publications 페이지에, 수상(award)과 일반 소식(notice)은 News 페이지에 표시되며, 홈에는 종류와 관계없이 최신 소식이 표시됩니다.";
 
 const NEWS_MEMBERS =
-  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
+  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 저자 순서(author_positions)가 지정된 논문은 그 순서로, 그 외에는 지정한 순서로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
 
 const newsFields = {
   venue: z
@@ -59,6 +59,13 @@ const newsFields = {
     .optional()
     .describe(
       '논문의 전체 저자 수 또는 수상 팀의 전체 인원수. 회원과 명단에 없는 사람을 모두 포함합니다. 명단에 없는 저자가 있는 논문에는 항상 지정해야 합니다. 사이트에는 회원 이름 뒤에 나머지 인원이 "외 N인"으로 표시됩니다. members의 회원 수보다 작은 값은 거부하며, 0을 지정하면 값을 비웁니다.',
+    ),
+  // Only a list, not also text as other lists are: the command then sends integers too.
+  author_positions: z
+    .array(z.number().int().min(0))
+    .optional()
+    .describe(
+      "논문의 저자 목록에서 각 회원이 몇 번째 저자인지를 나타내는 정수 목록. members와 같은 순서, 같은 개수로 지정합니다. 예: [1, 3]은 첫 번째 회원이 제1저자, 두 번째 회원이 제3저자임을 의미합니다. 순서를 모르는 회원은 0으로 지정하며, 0은 기존 값도 비웁니다. 논문에 표기된 저자 순서를 기준으로 하며 공동 기여(equal contribution)는 기록하지 않습니다. 논문(paper)에만 사용하며 사이트에는 회원 이름 옆에 위 첨자로 표시됩니다. members 없이 지정한 경우, 0이 아닌 값이 중복되거나 people_count보다 큰 경우에는 거부합니다. news_update에서 members만 지정하면 목록에 남는 회원의 기존 값을 유지합니다.",
     ),
   summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
   published_on: partialDate
@@ -213,13 +220,13 @@ export const siteWriteOps = [
     rpc: rpc("news_add"),
     examples: [
       'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
-      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --people-count 5',
+      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --author-positions "1, 3" --people-count 5',
       'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
       'aiku news add --kind award --title "가나다 챌린지 2위" --published-on 2024',
     ],
     requests: [
       "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
-      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자는 모두 5명이야, 소식에 올려줘",
+      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자 5명 중 홍길동이 1저자, 김철수가 3저자야, 소식에 올려줘",
       "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
       "2024년 가나다 챌린지 2위도 올려줘, 날짜는 몰라서 연도만",
     ],
@@ -227,7 +234,7 @@ export const siteWriteOps = [
   defineOp({
     name: "news.update",
     summary:
-      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
+      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 저자 순서, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
