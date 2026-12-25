@@ -79,9 +79,48 @@ export const positionTitle = z
   .enum(["president", "vice_president", "tech"])
   .describe("직책: president(회장), vice_president(부회장), tech(기술학술부장).");
 
+/** An address on the web, or "" to clear it. Which site it must be on is the database's to check. */
+export const webAddress = (description: string) =>
+  z
+    .string()
+    .regex(/^(https?:\/\/\S+)?$/)
+    .optional()
+    .describe(description);
+
 /** A list typed as a JSON array or as one string split by commas ("홍길동, 김철수"). */
 export const list = (description: string) =>
   z.union([z.array(z.string().min(1)).min(1), z.string().min(1)]).describe(description);
+
+/** A list that replaces the stored one; an empty list clears it. */
+export const replacement = (description: string) =>
+  z.union([z.array(z.string().min(1)), z.string()]).describe(description);
+
+/**
+ * What papers (publications) and awards and notices (news) ask and answer alike. They
+ * are areas apart over one table, so what is said of both is written here once.
+ */
+export const DATED_ITEMS =
+  "결과는 날짜의 최신순으로 반환합니다. 연도만 지정된 항목은 같은 해의 날짜가 있는 항목 다음에, 날짜가 없는 항목은 마지막에 위치합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. count는 조건에 해당하는 전체 건수입니다.";
+export const ROSTER_ONLY =
+  '동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
+export const venues = (names: string, examples: string) =>
+  list(
+    `${names} 목록. 하나라도 일치하는 항목을 포함합니다. 대소문자는 구분하지 않으며 venue의 첫 단어부터 단어 단위로 비교합니다. ${examples}`,
+  ).optional();
+export const peopleCount = (counts: string, when: string) =>
+  z
+    .number()
+    .int()
+    .min(0)
+    .max(1000)
+    .optional()
+    .describe(
+      `${counts} 회원과 명단에 없는 사람을 모두 포함합니다. ${when} 사이트에는 회원 이름 뒤에 나머지 인원이 "외 N인"으로 표시됩니다. members의 회원 수보다 작은 값은 거부하며, 0을 지정하면 값을 비웁니다.`,
+    );
+export const summaryText = z
+  .string()
+  .optional()
+  .describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.');
 
 /**
  * People who are not on the roster (participants from other societies, members

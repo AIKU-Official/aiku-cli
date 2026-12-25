@@ -2,14 +2,20 @@ import { z } from "zod";
 import { defineOp } from "../define-op";
 import {
   date,
+  DATED_ITEMS,
   dryRun,
   guests,
   list,
   oneMember,
   partialDate,
+  peopleCount,
+  replacement,
+  ROSTER_ONLY,
   rpc,
   season,
   SEASONS,
+  summaryText,
+  venues,
 } from "../fields";
 
 /**
@@ -20,10 +26,6 @@ import {
  * ("" or null) clears a field that may be empty.
  */
 
-/** A list that replaces the stored one; an empty list clears it. */
-const replacement = (description: string) =>
-  z.union([z.array(z.string().min(1)), z.string()]).describe(description);
-
 /** A date that may also be cleared with "". */
 const clearableDate = (description: string) =>
   z
@@ -33,56 +35,26 @@ const clearableDate = (description: string) =>
 
 const newsId = z.uuid().describe("소식 id. news_list로 조회합니다.");
 
-const newsKind = z
-  .enum(["paper", "award", "notice"])
-  .describe("소식 종류: paper(논문), award(수상), notice(일반 소식).");
+const newsKind = z.enum(["award", "notice"]).describe("소식 종류: award(수상), notice(일반 소식).");
 
-/** Where the site shows each kind. */
-const NEWS_PAGES =
-  "논문(paper)은 Publications 페이지에, 수상(award)과 일반 소식(notice)은 News 페이지에 표시되며, 홈에는 종류와 관계없이 최신 소식이 표시됩니다.";
+const PAPERS_APART = "논문은 publications 영역에서 관리합니다.";
 
-/** Reading news by venue and by member, asked for alike in a list and in counts. */
-const newsFilters = {
-  venues: list(
-    '학회, 저널 또는 주최 기관의 이름 목록. 하나라도 일치하는 소식을 포함합니다. 대소문자는 구분하지 않으며 venue의 첫 단어부터 단어 단위로 비교합니다. 예: "CVPR"은 모든 연도와 트랙의 CVPR, "CVPR 2026"은 "CVPR 2026"과 "CVPR 2026 Highlight"에 해당합니다. "ACL"은 NAACL에 해당하지 않습니다.',
-  ).optional(),
-  member: oneMember
-    .optional()
-    .describe(`해당 회원이 포함된 소식만 조회합니다. ${oneMember.description}`),
-};
-
-const NEWS_MEMBERS =
-  '관련 회원(논문 저자, 수상자)의 이름 또는 id 목록. 저자 순서(author_positions)가 지정된 논문은 그 순서로, 그 외에는 지정한 순서로 표시합니다. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. 명단에 없는 사람은 지정할 수 없으며, people_count의 전체 인원수에만 포함합니다.';
+const WINNERS = `관련 회원(수상자 등)의 이름 또는 id 목록. 지정한 순서대로 표시합니다. ${ROSTER_ONLY}`;
 
 const newsFields = {
   venue: z
     .string()
     .optional()
-    .describe(
-      '논문은 채택된 학회 또는 학술지, 수상은 대회의 주최 기관. 논문은 이름, 연도, 트랙 순으로 지정합니다. 예: "EMNLP 2026", "CVPR 2026 Highlight". 사이트는 연도 앞의 이름을 기준으로 논문을 학회별로 분류하며, 학술지는 학회 필터에 포함하지 않습니다. ""을 지정하면 값을 비웁니다.',
-    ),
-  people_count: z
-    .number()
-    .int()
-    .min(0)
-    .max(1000)
-    .optional()
-    .describe(
-      '논문의 전체 저자 수 또는 수상 팀의 전체 인원수. 회원과 명단에 없는 사람을 모두 포함합니다. 명단에 없는 저자가 있는 논문에는 항상 지정해야 합니다. 사이트에는 회원 이름 뒤에 나머지 인원이 "외 N인"으로 표시됩니다. members의 회원 수보다 작은 값은 거부하며, 0을 지정하면 값을 비웁니다.',
-    ),
-  author_positions: z
-    .array(
-      z.union([z.string().regex(/^(0|[1-9][0-9]{0,3}\*?)$/), z.number().int().min(0).max(9999)]),
-    )
-    .optional()
-    .describe(
-      '논문에서 각 회원이 몇 저자인지를 나타내는 목록. members와 같은 순서, 같은 개수로 지정합니다. "1"은 단독 제1저자, "1*"는 공동 제1저자입니다. 공동 제1저자는 표기된 위치와 관계없이 모두 "1*"로 지정하고, 논문이 여러 저자를 동등한 제2저자로 명시한 경우에는 "2*"로 지정합니다. 동등 기여 표시가 없는 저자는 저자 목록에 표기된 순번으로 지정합니다. 예: 공동 제1저자 두 명의 다음 저자는 "3". 논문에 별도로 명시된 순서가 있으면 그에 따릅니다. 동등 기여 여부는 논문의 표기(equal contribution)를 확인하여 지정합니다. "0"은 순서를 알 수 없음을 의미하며 기존 값을 비웁니다. 논문(paper)에만 사용합니다. 사이트에는 숫자를 표시하지 않으며, 회원 이름을 나열하는 순서로만 사용합니다. members 없이 지정한 경우, *가 없는 값이 중복되거나("0" 제외) people_count보다 큰 값이 있는 경우에는 거부합니다. news_update에서 members만 지정하면 목록에 남는 회원의 기존 값을 유지합니다.',
-    ),
-  summary: z.string().optional().describe('한두 문장의 요약. ""을 지정하면 값을 비웁니다.'),
+    .describe('수상한 대회 또는 대회의 주최 기관. ""을 지정하면 값을 비웁니다.'),
+  people_count: peopleCount(
+    "수상 팀의 전체 인원수.",
+    "명단에 없는 팀원이 있는 수상에는 항상 지정해야 합니다.",
+  ),
+  summary: summaryText,
   published_on: partialDate
     .optional()
     .describe(
-      `${partialDate.description} 논문은 채택일, 수상은 수상일, 일반 소식은 게시일. news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.`,
+      `${partialDate.description} 수상은 수상일, 일반 소식은 게시일. news_add에서 생략 시 오늘. ""을 지정하면 날짜를 비웁니다.`,
     ),
   link_url: z
     .string()
@@ -195,75 +167,44 @@ const aikuthonFields = {
 };
 
 export const siteWriteOps = [
-  // News.
+  // News: awards and notices. Papers are ops/publications.ts.
   defineOp({
     name: "news.list",
-    summary: `소식(논문, 수상, 일반 소식)을 종류, 학회 또는 주최 기관, 관련 회원으로 조회합니다. ${NEWS_PAGES} 결과는 날짜의 최신순으로 반환합니다. 연도만 지정된 소식은 같은 해의 날짜가 있는 소식 다음에, 날짜가 없는 소식은 마지막에 위치합니다. published_on은 저장된 형식(연도, 연·월, 연·월·일) 그대로 반환합니다. venue_name은 논문의 venue에서 연도와 트랙을 제외한 학회의 이름이며, 학술지 논문과 다른 종류는 비어 있습니다. count는 조건에 해당하는 전체 건수입니다. 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.`,
+    summary: `수상과 일반 소식을 종류, 대회 또는 주최 기관, 관련 회원으로 조회합니다. ${PAPERS_APART} ${DATED_ITEMS} 수정하거나 삭제할 소식의 id를 확인할 때도 사용합니다.`,
     capability: "news:read",
     risk: "read",
     input: z.object({
       kind: newsKind.optional().describe(`${newsKind.description} 생략 시 모든 종류.`),
-      ...newsFilters,
+      venues: venues("대회 또는 주최 기관의 이름", '예: "가나다 재단".'),
+      member: oneMember
+        .optional()
+        .describe(`해당 회원이 포함된 소식만 조회합니다. ${oneMember.description}`),
       limit: z.number().int().min(1).max(100).optional().describe("최대 건수. 기본값 20."),
     }),
     rpc: rpc("news_list"),
-    examples: [
-      "aiku news list --limit 5",
-      "aiku news list --kind paper",
-      'aiku news list --kind paper --venues "CVPR, ICCV"',
-      'aiku news list --kind award --member "홍길동"',
-    ],
-    requests: [
-      "최근 소식 보여줘",
-      "우리 학회원들 논문 뭐 나왔어?",
-      "CVPR이랑 ICCV에 나온 논문만 보여줘",
-      "홍길동 수상 실적 알려줘",
-    ],
-  }),
-  defineOp({
-    name: "news.stats",
-    summary:
-      "소식의 건수를 연도별, 학회별로 집계합니다. 기본 대상은 논문(paper)입니다. years는 첫 해부터 마지막 해까지의 연도별 건수이며 0건인 해도 포함합니다. venues는 학회별 건수와 연도별 건수이며 건수가 많은 순으로 반환합니다. 학회는 연도와 트랙을 제외한 이름(venue_name)으로, 학술지와 수상(award)의 주최 기관은 venue 전체로 집계합니다. 날짜가 없는 소식은 count에만 포함합니다. 개별 소식은 news_list로 조회합니다.",
-    capability: "news:read",
-    risk: "read",
-    input: z.object({
-      kind: newsKind.optional().describe(`${newsKind.description} 기본값 paper.`),
-      ...newsFilters,
-    }),
-    rpc: rpc("news_stats"),
-    examples: [
-      "aiku news stats",
-      'aiku news stats --venues "CVPR, ICCV"',
-      'aiku news stats --kind award --member "홍길동"',
-    ],
-    requests: [
-      "우리 논문 연도별로 몇 편이야?",
-      "어느 학회에 논문을 제일 많이 냈어?",
-      "CVPR 논문 해마다 몇 편씩 나왔어?",
-    ],
+    examples: ["aiku news list --limit 5", 'aiku news list --kind award --member "홍길동"'],
+    requests: ["최근 소식 보여줘", "홍길동 수상 실적 알려줘"],
   }),
   defineOp({
     name: "news.add",
-    summary: `사이트에 소식을 게시합니다. ${NEWS_PAGES} 학회원의 논문은 kind를 paper로, 수상은 award로 지정하고 members에 저자 또는 수상자를 지정합니다. 목록에는 날짜의 최신순으로 표시됩니다.`,
+    summary: `수상 또는 일반 소식을 News 페이지에 게시합니다. 홈의 최근 소식에도 표시됩니다. 학회원의 수상은 kind를 award로 지정하고 members에 수상자를 지정합니다. ${PAPERS_APART}`,
     capability: "news:write",
     risk: "low",
     input: z.object({
       kind: newsKind.optional().describe(`${newsKind.description} 기본값 notice.`),
       title: z.string().min(1).describe("소식 제목."),
       ...newsFields,
-      members: list(NEWS_MEMBERS).optional(),
+      members: list(WINNERS).optional(),
       dry_run: dryRun,
     }),
     rpc: rpc("news_add"),
     examples: [
       'aiku news add --title "13회 AIKUTHON 개최" --link-url /aikuthon',
-      'aiku news add --kind paper --title "Efficient Diffusion for Korean Text" --venue "EMNLP 2026" --published-on 2026-08-20 --members "홍길동, 김철수" --author-positions "1*, 3" --people-count 5',
       'aiku news add --kind award --title "AI 경진대회 최우수상" --venue "가나다 재단" --members "홍길동"',
       'aiku news add --kind award --title "가나다 챌린지 2위" --published-on 2024',
     ],
     requests: [
       "'13회 AIKUTHON 개최' 소식 올려줘, 링크는 /aikuthon",
-      "홍길동, 김철수 논문 EMNLP 2026에 붙었어, 저자 5명 중 홍길동이 공동 1저자, 김철수가 3저자야, 소식에 올려줘",
       "홍길동이 AI 경진대회에서 최우수상 받았어, 수상 실적에 추가해줘",
       "2024년 가나다 챌린지 2위도 올려줘, 날짜는 몰라서 연도만",
     ],
@@ -271,7 +212,7 @@ export const siteWriteOps = [
   defineOp({
     name: "news.update",
     summary:
-      "소식 하나의 종류, 제목, 학회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 저자 순서, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
+      "소식 하나의 종류, 제목, 대회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "news:write",
     risk: "low",
     input: z.object({
@@ -280,16 +221,16 @@ export const siteWriteOps = [
       title: z.string().min(1).optional().describe("새 제목."),
       ...newsFields,
       members: replacement(
-        `${NEWS_MEMBERS} 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.`,
+        `${WINNERS} 기존 목록 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.`,
       ).optional(),
       dry_run: dryRun,
     }),
     rpc: rpc("news_update"),
     examples: [
       'aiku news update --news <news-id> --title "수정한 제목"',
-      'aiku news update --news <news-id> --venue "ACL 2026" --members "홍길동, 이영희"',
+      'aiku news update --news <news-id> --members "홍길동, 이영희" --people-count 4',
     ],
-    requests: ["방금 올린 소식 제목에 오타 고쳐줘", "그 논문 저자에 이영희도 넣어줘"],
+    requests: ["방금 올린 소식 제목에 오타 고쳐줘", "그 수상 소식에 이영희도 넣어줘"],
   }),
   defineOp({
     name: "news.remove",

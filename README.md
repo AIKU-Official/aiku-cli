@@ -5,7 +5,7 @@
 # aiku-cli
 
 고려대학교 딥러닝 학회 **AIKU**의 운영 데이터를 조회하고 변경하는 Command Line Interface입니다.<br />
-명단, 일정, 출석, 활동 점수, 발표, 프로젝트를 62개의 연산으로 관리합니다.
+명단, 일정, 출석, 활동 점수, 발표, 프로젝트를 66개의 연산으로 관리합니다.
 
 **[aiku.kr](https://aiku.kr)** · [aiku-page](https://github.com/AIKU-Official/aiku-page) · [aiku-mcp](https://github.com/AIKU-Official/aiku-mcp)
 
@@ -207,15 +207,15 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 
 명령과 연산은 일대일로 대응합니다. `points.at_risk` 연산은 CLI에서 `aiku points at-risk`, MCP에서 `points_at_risk` 도구로 제공됩니다.
 
-| 영역            | 연산                                                                                                                                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                                        |
-| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                              |
-| 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                   |
-| 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                                 |
-| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                 |
-| 사이트          | `news.list` `news.stats` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
-| 기록            | `history.list` `history.undo` `history.clear`                                                                                                                                                                                                                |
+| 영역            | 연산                                                                                                                                                                                                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`                                                                                                                                                                                    |
+| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.set` `attendance.clear`                                                                                                                                                                          |
+| 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                                                                               |
+| 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                                                                                                                             |
+| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                                                                                                             |
+| 사이트          | `publications.list` `publications.stats` `publications.add` `publications.update` `publications.remove`, `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` |
+| 기록            | `history.list` `history.undo` `history.clear`                                                                                                                                                                                                                                                                                                            |
 
 ### 대상 지정
 
@@ -241,7 +241,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 | **루트**         | 별도로 지정된 회원       | 전체 권한. 직책 변경의 영향을 받지 않습니다.                                                                                                                 |
 | **회장단**       | 최신 기수의 회장, 부회장 | 루트 지정을 제외한 전체 권한                                                                                                                                 |
 | **기술학술부장** | 최신 기수의 기술학술부장 | 회원 정보를 제외한 전체 권한. 개인 기록(활동 점수, 출석, 리뷰, 프로필, 계정 연결, 학번, 변경 기록)에는 접근할 수 없고, 명단, 직책, 기수는 조회만 가능합니다. |
-| **학회원**       | 명단에 등록된 회원       | 본인 정보(`me`)와 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 모집, 태그, 캘린더)의 조회                                                                       |
+| **학회원**       | 명단에 등록된 회원       | 본인 정보(`me`)와 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 모집, 논문, 소식, 태그, 캘린더)의 조회                                                           |
 
 권한 규칙은 aiku-page의 `supabase/migrations/20261221000030_access_levels.sql`(`ops.actor_can`)에 정의되어 있습니다.
 

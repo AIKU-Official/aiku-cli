@@ -123,7 +123,6 @@ export type Database = {
       }
       news_published: { Args: { p_args: Json }; Returns: Json }
       news_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
-      news_stats: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }
       next_talk_place: { Args: { p_session: string }; Returns: number }
@@ -204,6 +203,26 @@ export type Database = {
         Returns: Json
       }
       public_areas: { Args: never; Returns: string[] }
+      publications_add: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      publications_list: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      publications_remove: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      publications_stats: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      publications_update: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       recruitment_check: { Args: { p_row: unknown }; Returns: undefined }
       recruitment_current: {
         Args: { p_actor: string; p_args: Json }

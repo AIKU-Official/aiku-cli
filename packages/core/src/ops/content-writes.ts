@@ -11,6 +11,7 @@ import {
   season,
   SEASONS,
   uploadItem,
+  webAddress,
 } from "../fields";
 
 /**
@@ -68,11 +69,7 @@ const UPLOAD_STEPS =
 const projectFields = {
   one_line: z.string().max(300).optional().describe("한 줄 소개."),
   markdown: z.string().optional().describe("본문(Markdown)."),
-  github_url: z
-    .string()
-    .regex(/^(https?:\/\/\S+)?$/)
-    .optional()
-    .describe('GitHub 등의 링크. https://로 시작해야 합니다. ""을 지정하면 삭제합니다.'),
+  github_url: webAddress('GitHub 등의 링크. https://로 시작해야 합니다. ""을 지정하면 삭제합니다.'),
   award_rank: z
     .number()
     .int()

@@ -5,6 +5,8 @@ import { catalog, type Op } from "./index";
 const WORD = /^[a-z0-9_-]+$/;
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 const ID = "00000000-0000-4000-8000-0000000000b1";
+/** What an update of either is told apart by; an add leaves it out unread. */
+const ids = { news: ID, publication: ID };
 
 /** Every key and every enum or const value in a JSON Schema. */
 function schemaWords(node: unknown): string[] {
@@ -202,47 +204,77 @@ describe("catalog", () => {
     }
   });
 
-  it("keeps papers and awards with their members, whose list an update may empty", () => {
+  it("keeps papers apart from awards and notices", () => {
+    const names = (area: string) =>
+      catalog.filter((op) => op.name.startsWith(`${area}.`)).map((op) => op.name);
+    expect(names("publications")).toEqual([
+      "publications.list",
+      "publications.stats",
+      "publications.add",
+      "publications.update",
+      "publications.remove",
+    ]);
+    expect(names("news")).toEqual(["news.list", "news.add", "news.update", "news.remove"]);
     const op = (name: string) => catalog.find((one) => one.name === name)!;
-    expect(op("news.list").input.parse({ kind: "paper", member: "홍길동(7)" })).toEqual({
-      kind: "paper",
-      member: "홍길동(7)",
-    });
-    const paper = { kind: "paper", title: "t", venue: "EMNLP 2026", members: ["홍길동", "김철수"] };
-    expect(op("news.add").input.parse(paper)).toEqual(paper);
-    expect(op("news.add").input.safeParse({ ...paper, kind: "논문" }).success).toBe(false);
+    for (const name of [...names("publications"), ...names("news")]) {
+      expect(op(name).capability, name).toBe(
+        `${name.split(".")[0]}:${op(name).risk === "read" ? "read" : "write"}`,
+      );
+    }
+    // What only a paper has, and what only the other news has.
+    const has = (name: string) => Object.keys(op(name).input.shape);
+    const ofPapers = [
+      "author_positions",
+      "arxiv_url",
+      "huggingface_url",
+      "github_url",
+      "project_url",
+    ];
+    for (const action of ["add", "update"]) {
+      expect(has(`publications.${action}`)).toEqual(expect.arrayContaining(ofPapers));
+      for (const key of ["kind", "link_label", "guests"]) {
+        expect(has(`publications.${action}`), key).not.toContain(key);
+      }
+      for (const key of [...ofPapers, "guests"]) {
+        expect(has(`news.${action}`), key).not.toContain(key);
+      }
+    }
+    for (const kind of ["paper", "수상"]) {
+      expect(op("news.add").input.safeParse({ title: "t", kind }).success, kind).toBe(false);
+      expect(op("news.list").input.safeParse({ kind }).success, kind).toBe(false);
+    }
     // Which kind it is, is the database's to fill in (notice).
     expect(op("news.add").input.parse({ title: "t" })).toEqual({ title: "t" });
-    const cleared = { news: ID, venue: "", members: [] };
-    expect(op("news.update").input.parse(cleared)).toEqual(cleared);
-    // Only roster members are shown, so there is no list of plain names.
-    for (const name of ["news.add", "news.update"]) {
-      expect(Object.keys(op(name).input.shape), name).not.toContain("guests");
+  });
+
+  it("clears the venue and members of a paper or a news item with empty values", () => {
+    for (const [name, id] of [
+      ["news.update", "news"],
+      ["publications.update", "publication"],
+    ] as const) {
+      const cleared = { [id]: ID, venue: "", members: [] };
+      expect(catalog.find((op) => op.name === name)!.input.parse(cleared), name).toEqual(cleared);
     }
   });
 
-  it("lists and counts news by venue, asked for alike", () => {
-    const op = (name: string) => catalog.find((one) => one.name === name)!;
-    for (const name of ["news.list", "news.stats"]) {
-      const { input } = op(name);
+  it("lists and counts by venue and member, asked for alike", () => {
+    for (const name of ["news.list", "publications.list", "publications.stats"]) {
+      const { input } = catalog.find((op) => op.name === name)!;
       for (const venues of ["CVPR, ICCV", ["CVPR 2026", "ICCV"]]) {
-        const asked = { kind: "paper", venues, member: "홍길동(7)" };
+        const asked = { venues, member: "홍길동(7)" };
         expect(input.parse(asked), name).toEqual(asked);
       }
       expect(input.parse({}), name).toEqual({});
       expect(input.safeParse({ venues: [] }).success, name).toBe(false);
-      expect(input.safeParse({ kind: "논문" }).success, name).toBe(false);
+      // Counts are never cut short.
+      expect(Object.keys(input.shape).includes("limit"), name).toBe(name.endsWith(".list"));
     }
-    expect(op("news.stats")).toMatchObject({ capability: "news:read", risk: "read" });
-    // Counts are never cut short.
-    expect(Object.keys(op("news.stats").input.shape)).not.toContain("limit");
   });
 
   it("counts everyone on a paper or a team, members or not", () => {
-    for (const name of ["news.add", "news.update"]) {
+    for (const name of ["news.add", "news.update", "publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
-      const read = (people_count: unknown) =>
-        input.safeParse({ news: ID, title: "t", people_count });
+      const read = (people_count: unknown) => input.safeParse({ ...ids, title: "t", people_count });
       // 0 clears it; fewer than the members listed is the database's to refuse.
       for (const count of [0, 1, 5, 1000]) {
         expect(read(count).data, `${name} ${count}`).toMatchObject({ people_count: count });
@@ -255,10 +287,10 @@ describe("catalog", () => {
   });
 
   it("takes which author of a paper each member is, * for equal contribution", () => {
-    for (const name of ["news.add", "news.update"]) {
+    for (const name of ["publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
       const read = (author_positions: unknown) =>
-        input.safeParse({ news: ID, title: "t", members: ["홍길동", "김철수"], author_positions });
+        input.safeParse({ ...ids, title: "t", members: ["홍길동", "김철수"], author_positions });
       // "0" is a place not known; an MCP client may send plain integers. How many there
       // are, and which may repeat, is the database's to check.
       for (const places of [
@@ -289,11 +321,27 @@ describe("catalog", () => {
     }
   });
 
-  it("takes a news item's date as a year, a month or a day", () => {
-    for (const name of ["news.add", "news.update"]) {
+  it("links a paper to its arXiv, Hugging Face, GitHub and project pages", () => {
+    const links = ["arxiv_url", "huggingface_url", "github_url", "project_url"];
+    for (const name of ["publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
-      const read = (published_on: unknown) =>
-        input.safeParse({ news: ID, title: "t", published_on });
+      for (const key of links) {
+        const read = (address: unknown) => input.safeParse({ ...ids, title: "t", [key]: address });
+        // "" clears it; the right site for each is the database's to check.
+        for (const address of ["https://example.com/a", "http://example.com", ""]) {
+          expect(read(address).data, `${name} ${key}`).toMatchObject({ [key]: address });
+        }
+        for (const address of ["example.com/a", "/news", "javascript:alert(1)", "https://a b", 1]) {
+          expect(read(address).success, `${name} ${key} ${address}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("takes the date of a paper or a news item as a year, a month or a day", () => {
+    for (const name of ["news.add", "news.update", "publications.add", "publications.update"]) {
+      const { input } = catalog.find((op) => op.name === name)!;
+      const read = (published_on: unknown) => input.safeParse({ ...ids, title: "t", published_on });
       for (const value of ["2024", "2024-10", "2024-10-19", "2024-02-29", ""]) {
         expect(read(value).data, `${name} ${value}`).toMatchObject({ published_on: value });
       }

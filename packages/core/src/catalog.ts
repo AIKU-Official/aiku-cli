@@ -6,6 +6,7 @@ import { historyOps } from "./ops/history";
 import { membersOps } from "./ops/members";
 import { pointsOps } from "./ops/points";
 import { projectsOps } from "./ops/projects";
+import { publicationsOps } from "./ops/publications";
 import { recruitmentOps } from "./ops/recruitment";
 import { rosterWriteOps } from "./ops/roster-writes";
 import { scheduleOps } from "./ops/schedule";
@@ -31,6 +32,7 @@ export const catalog = defineCatalog([
   ...contentWriteOps,
   ...projectsOps,
   ...recruitmentOps,
+  ...publicationsOps,
   ...siteWriteOps,
   ...historyOps,
 ]);
