@@ -10,6 +10,7 @@ import {
   memberSelector,
   number,
   PROGRAMS,
+  replacement,
   rpc,
   season,
 } from "../fields";
@@ -36,6 +37,19 @@ const sessionSelector = {
       '복수 회차. 배열 [3, 4], 목록 "3,4", 범위 "5-8"을 지원합니다. number와 함께 사용할 수 없습니다.',
     ),
 };
+
+/** The selector for exactly one session. */
+const oneSession = {
+  session: sessionSelector.session,
+  season: sessionSelector.season,
+  kind: sessionSelector.kind,
+  number: sessionSelector.number,
+};
+
+const marked = (who: string) =>
+  replacement(
+    `${who} 회원 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 지정합니다.`,
+  ).optional();
 
 /** Writes to AIKU's calendar and to attendance, each over many rows at once. */
 export const calendarWriteOps = [
@@ -186,6 +200,39 @@ export const calendarWriteOps = [
       "26-2 세미나 3회 홍길동, 김철수 결석 처리",
       "세미나 3, 4회 홍길동 인정결석, 사유 수업",
       "세미나 5회 9기 전원 출석",
+    ],
+  }),
+  defineOp({
+    name: "attendance.take",
+    summary:
+      "일정 하나의 출석부를 일괄 기록합니다. 출석하지 않은 회원만 상태별로 지정하면 나머지 대상자 전원을 출석으로 기록하며, 기존 기록은 새 출석부로 대체합니다. 대상자는 주니어와 시니어이며, DeepIntoDeep과 주니어 모멘텀은 주니어만, 시니어 모멘텀은 시니어만 포함합니다. 진행 예정인 일정에는 인정결석과 인정 지각만 미리 기록할 수 있고, 나머지는 미기록으로 남습니다. 결과의 totals는 상태별 인원, changed는 변경된 회원입니다.",
+    capability: "attendance:write",
+    risk: "low",
+    input: z.object({
+      ...oneSession,
+      absent: marked("무단결석한"),
+      late: marked("무단지각한"),
+      excused_absent: marked("인정결석한"),
+      excused_late: marked("인정 지각한"),
+      present: replacement(
+        "출석한 회원의 전체 목록. 지정하면 어느 목록에도 없는 회원은 미기록으로 남습니다. 생략 시 나머지 대상자 전원을 출석으로 기록합니다.",
+      ).optional(),
+      reasons: z
+        .union([z.array(z.string().min(1)), z.string()])
+        .optional()
+        .describe(
+          '지각, 결석한 회원의 사유 목록. "이름: 사유" 형식으로 지정합니다. 예: ["홍길동: 수업"]. 사유에 쉼표가 있으면 배열로 지정합니다. 지정하면 기존 사유 전체를 대체하며, 생략 시 상태가 변경되지 않은 기록의 기존 사유를 유지합니다.',
+        ),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("attendance_take"),
+    examples: [
+      'aiku attendance take --season 26-2 --kind seminar --number 3 --absent "홍길동, 김철수"',
+      'aiku attendance take --kind seminar --number 3 --late "홍길동" --excused-absent "김철수" --reasons "김철수: 수업"',
+    ],
+    requests: [
+      "26-2 세미나 3회 출석 체크, 홍길동이랑 김철수만 안 왔어",
+      "오늘 세미나 전원 출석, 홍길동은 지각",
     ],
   }),
   defineOp({

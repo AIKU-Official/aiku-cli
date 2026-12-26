@@ -66,8 +66,21 @@ export type Database = {
       }
       attendance_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       attendance_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      attendance_sheet: {
+        Args: { p_session: string }
+        Returns: {
+          expected: boolean
+          member_id: string
+          reason: string
+          status: string
+        }[]
+      }
       attendance_status_labels: { Args: never; Returns: Json }
       attendance_statuses: { Args: never; Returns: string[] }
+      attendance_take: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       begin_write: {
         Args: { p_actor: string; p_summary: string }
         Returns: string

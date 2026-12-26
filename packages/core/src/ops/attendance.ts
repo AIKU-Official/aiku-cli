@@ -7,7 +7,7 @@ export const attendanceOps = [
   defineOp({
     name: "attendance.get",
     summary:
-      "회원 한 명의 활동 점수 집계 기간 출결(member) 또는 일정 하나의 전체 출결(session, 또는 season, kind, number)을 조회합니다.",
+      "회원 한 명의 활동 점수 집계 기간 출결(member) 또는 일정 하나의 전체 출결(session, 또는 season, kind, number)을 조회합니다. 일정을 지정하면 출석부 기록 여부(taken)와 미기록 대상자(unmarked)를 함께 반환합니다.",
     capability: "attendance:read",
     risk: "read",
     input: z.object({

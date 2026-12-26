@@ -1,6 +1,6 @@
 {
   "name": "@aiku/core",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "AIKU's operation catalog: every operation an agent or officer may run against the AIKU database, defined once.",
   "type": "module",
