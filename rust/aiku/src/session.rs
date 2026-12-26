@@ -1,6 +1,8 @@
 //! A signed-in member: their credentials and the gateway, with the access token kept
 //! fresh (refreshed under a minute before it runs out, and once more on a 401).
 
+use std::time::Duration;
+
 use serde_json::Value;
 
 use crate::api::{Api, CallAnswer, CatalogAnswer, TokenAnswer, CLIENT_ID};
@@ -8,6 +10,9 @@ use crate::catalog::Actor;
 use crate::credentials::{self, Credentials, StoredMember};
 use crate::error::{code, Failure};
 use crate::paths;
+
+/// The wait before a refresh that did not get through is tried once more.
+const RETRY_AFTER: Duration = Duration::from_millis(500);
 
 pub struct Session {
     api: Api,
@@ -58,7 +63,9 @@ impl Session {
     }
 
     /// Trades the refresh token for new tokens. Refresh tokens rotate, and the MCP server
-    /// may share the file, so a newer pair already on disk is taken instead.
+    /// may share the file, so a newer pair already on disk is taken instead. Only the
+    /// server's refusal ends the sign-in; when it cannot be reached or cannot answer, the
+    /// request is tried once more and the saved sign-in is kept.
     pub fn refresh(&mut self) -> Result<(), Failure> {
         if let Some(disk) = credentials::load() {
             if disk.base_url == self.creds.base_url
@@ -69,11 +76,15 @@ impl Session {
                 return Ok(());
             }
         }
-        let answer = self.api.token(&[
+        let form = [
             ("grant_type", "refresh_token"),
             ("refresh_token", self.creds.refresh_token.as_str()),
             ("client_id", CLIENT_ID),
-        ])?;
+        ];
+        let answer = self.api.token(&form).or_else(|_| {
+            std::thread::sleep(RETRY_AFTER);
+            self.api.token(&form)
+        })?;
         match answer {
             TokenAnswer::Tokens(tokens) => {
                 self.creds.access_token = tokens.access_token;

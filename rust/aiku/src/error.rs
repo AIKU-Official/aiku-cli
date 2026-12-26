@@ -66,6 +66,16 @@ impl Failure {
         )
     }
 
+    /// The server is there but could not answer now.
+    pub fn unavailable(status: u16) -> Self {
+        Failure::new(
+            code::NETWORK,
+            format!(
+                "서버에서 일시적인 오류가 발생했습니다 (HTTP {status}). 잠시 후 다시 실행하세요."
+            ),
+        )
+    }
+
     pub fn local(err: impl fmt::Display) -> Self {
         Failure::new(code::LOCAL, format!("파일을 처리할 수 없습니다: {err}"))
     }

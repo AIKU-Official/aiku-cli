@@ -13,6 +13,10 @@ use crate::error::{code, Failure};
 
 pub const CLIENT_ID: &str = "aiku-cli";
 
+/// How long one token request may take. A refresh is tried twice, and both must fit in the
+/// 30 seconds in which the server still takes a refresh token it has already exchanged.
+const TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
+
 #[derive(Clone)]
 pub struct Api {
     base: String,
@@ -136,15 +140,24 @@ impl Api {
         })
     }
 
+    /// Asks for tokens. `TokenAnswer::Error` is the server's decision (400 or 401); a server
+    /// that could not decide (5xx, 429) is a `code::NETWORK` failure, which says nothing
+    /// about the sign-in.
     pub fn token(&self, form: &[(&str, &str)]) -> Result<TokenAnswer, Failure> {
         let response = self
             .http
             .post(self.url("/api/oauth/token"))
+            .timeout(TOKEN_TIMEOUT)
             .header(ACCEPT, "application/json")
             .form(form)
             .send()
             .map_err(Failure::network)?;
         let status = response.status();
+        if !status.is_success()
+            && !matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED)
+        {
+            return Err(Failure::unavailable(status.as_u16()));
+        }
         let body = read_json(response)?;
         if status.is_success() {
             let tokens: Tokens = serde_json::from_value(body).map_err(|err| {

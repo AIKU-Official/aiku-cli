@@ -26,6 +26,8 @@ pub struct Options {
     /// The polling interval the device endpoint asks for.
     pub interval: u64,
     pub port: u16,
+    /// Token requests answered with a 500 before the endpoint works.
+    pub failing_tokens: usize,
 }
 
 impl Default for Options {
@@ -36,6 +38,7 @@ impl Default for Options {
             deny: false,
             interval: 1,
             port: 0,
+            failing_tokens: 0,
         }
     }
 }
@@ -43,6 +46,7 @@ impl Default for Options {
 #[derive(Debug, Default)]
 pub struct State {
     pub polls: usize,
+    pub token_requests: usize,
     pub device_forms: Vec<Vec<(String, String)>>,
     pub refreshes: usize,
     pub catalog_requests: usize,
@@ -271,6 +275,10 @@ fn route(
             )
         }
         ("POST", "/api/oauth/token") => {
+            s.token_requests += 1;
+            if s.token_requests <= options.failing_tokens {
+                return json_response(500, &json!({ "error": "server_error" }));
+            }
             let f = form(body);
             match field(&f, "grant_type") {
                 Some("urn:ietf:params:oauth:grant-type:device_code") => {

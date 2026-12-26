@@ -324,6 +324,69 @@ fn an_expiring_token_is_refreshed_and_saved() {
         .as_str()
         .unwrap()
         .contains("aiku login"));
+    assert_eq!(
+        mock.state().token_requests,
+        2,
+        "a refusal is not tried again"
+    );
+    mock.stop();
+}
+
+#[test]
+fn a_refresh_the_server_could_not_answer_is_tried_once_more() {
+    let mock = Mock::start(Options {
+        failing_tokens: 1,
+        ..Default::default()
+    });
+    let env = Env::new(&mock);
+    env.sign_in("2000-01-01T00:00:00Z");
+    let output = env.run(&["whoami"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(mock.state().token_requests, 2);
+    assert_eq!(read_json(&env.credentials())["refresh_token"], "refresh-1");
+    mock.stop();
+}
+
+#[test]
+fn a_server_error_does_not_end_the_sign_in() {
+    let mock = Mock::start(Options {
+        failing_tokens: 2,
+        ..Default::default()
+    });
+    let env = Env::new(&mock);
+    env.sign_in("2000-01-01T00:00:00Z");
+    let output = env.run(&["points", "me", "--json"]);
+    assert_eq!(output.status.code(), Some(8), "{}", stdout(&output));
+    let answer: Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+    assert_eq!(answer["error"]["code"], "CLI_NETWORK");
+    let detail = answer["error"]["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("일시적인 오류") && !detail.contains("aiku login"),
+        "{detail}"
+    );
+    assert_eq!(
+        read_json(&env.credentials())["refresh_token"],
+        "refresh-0",
+        "the saved sign-in is kept"
+    );
+
+    // The next command works with the same sign-in.
+    let output = env.run(&["whoami"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    mock.stop();
+}
+
+#[test]
+fn login_waits_through_a_server_error() {
+    let mock = Mock::start(Options {
+        pending_polls: 0,
+        failing_tokens: 1,
+        ..Default::default()
+    });
+    let env = Env::new(&mock);
+    let output = env.run(&["login", "--no-browser"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(mock.state().token_requests, 2);
     mock.stop();
 }
 
