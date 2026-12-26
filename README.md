@@ -119,15 +119,16 @@ aiku history undo --batch <id>                                       # 배치 �
 
 명령, 옵션, 선택 값은 모두 소문자 영어로 지정합니다. 이름, 제목, 사유 등 사용자가 입력하는 문자열은 예외입니다.
 
-| 인자                 | 값                                                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `season`, `through`  | `26-1`, `26-summer`, `26-2`, `26-winter`                                                                                                  |
-| `kind`               | `deepintodeep`, `juniormomentum`, `momentum`, `seminar`, `event`, `afterparty`, `conference`, `exchange`, `academic`, `holiday`, `notice` |
-| `status`             | `present`, `late`, `excused_late`, `absent`, `excused_absent`                                                                             |
-| `grade`, `set_grade` | `junior`, `senior`, `active_ob`, `ob`                                                                                                     |
-| `title` (직책)       | `president`, `vice_president`, `tech`                                                                                                     |
-| `track`, `tracks`    | `cv`, `nlp`, `rl`                                                                                                                         |
-| `rule`               | 활동 점수 규칙의 코드. `aiku points rules`로 조회합니다.                                                                                  |
+| 인자                 | 값                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `season`, `through`  | `26-1`, `26-summer`, `26-2`, `26-winter`                                                                                                                                                                                           |
+| `kind`               | `deepintodeep`, `juniormomentum`, `momentum`, `seminar`, `networkingday`, `ot`, `mt`, `hyskai`, `invitedtalk`, `homecoming`, `juniorthon`, `aikuthon`, `jointcontest`, `conference`, `afterparty`, `academic`, `holiday`, `notice` |
+| `program`            | `deepintodeep`, `momentum`, `seminar`, `networkingday`, `aikuthon`, `conference`                                                                                                                                                   |
+| `status`             | `present`, `late`, `excused_late`, `absent`, `excused_absent`                                                                                                                                                                      |
+| `grade`, `set_grade` | `junior`, `senior`, `active_ob`, `ob`                                                                                                                                                                                              |
+| `title` (직책)       | `president`, `vice_president`, `tech`                                                                                                                                                                                              |
+| `track`, `tracks`    | `cv`, `nlp`, `rl`                                                                                                                                                                                                                  |
+| `rule`               | 활동 점수 규칙의 코드. `aiku points rules`로 조회합니다.                                                                                                                                                                           |
 
 ### 공통 옵션
 

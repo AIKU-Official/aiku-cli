@@ -314,6 +314,7 @@ export type Database = {
           place: number
         }[]
       }
+      resolve_program: { Args: { p_ref: string }; Returns: string }
       resolve_recruitment: {
         Args: { p_generation: number }
         Returns: unknown

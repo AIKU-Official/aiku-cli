@@ -56,7 +56,7 @@ export const calendarWriteOps = [
   defineOp({
     name: "session_kinds.list",
     summary:
-      "일정 종류의 코드와 이름, 회차 유무, 출결 관리 여부, 출결 상태의 코드와 이름을 조회합니다.",
+      "일정 종류의 코드와 이름, 상위 프로그램(program), 회차 유무, 출결 관리 여부, 출결 상태의 코드와 이름을 조회합니다.",
     capability: "sessions:read",
     risk: "read",
     input: z.object({}),
@@ -106,18 +106,18 @@ export const calendarWriteOps = [
     rpc: rpc("sessions_add"),
     examples: [
       "aiku sessions add --kind seminar --from 2027-03-04 --weeks 8 --start-number 1",
-      'aiku sessions add --kind event --dates 2027-03-02 --title "개강총회"',
+      'aiku sessions add --kind mt --dates 2027-03-06 --title "MT"',
     ],
     requests: [
       "2027-03-04부터 매주 목요일 세미나 8주, 1회부터",
       "27-겨울 시니어 모멘텀 1월 6일, 13일, 20일에 1회부터 추가",
-      "3월 2일 필수 행사 개강총회 추가",
+      "3월 6일 MT 추가",
     ],
   }),
   defineOp({
     name: "sessions.update",
     summary:
-      "선택한 일정을 수정합니다. note와 shift_days는 복수 일정에, date, ends_on, title(회차가 없는 일정), new_number(회차가 있는 프로그램)는 일정 하나에만 적용할 수 있습니다.",
+      "선택한 일정을 수정합니다. note와 shift_days는 복수 일정에, date, ends_on, title과 new_kind(회차가 없는 일정), new_number(회차가 있는 프로그램)는 일정 하나에만 적용할 수 있습니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({
@@ -149,6 +149,13 @@ export const calendarWriteOps = [
         .positive()
         .optional()
         .describe("회차가 있는 프로그램의 새 회차."),
+      new_kind: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `회차가 없는 일정의 새 종류: ${KINDS}. 회차가 있는 프로그램에는 사용할 수 없습니다.`,
+        ),
       note: z.string().optional().describe('새 비고. ""을 지정하면 삭제합니다.'),
       dry_run: dryRun,
     }),
@@ -205,7 +212,7 @@ export const calendarWriteOps = [
   defineOp({
     name: "attendance.take",
     summary:
-      "일정 하나의 출석부를 일괄 기록합니다. 출석하지 않은 회원만 상태별로 지정하면 나머지 대상자 전원을 출석으로 기록하며, 기존 기록은 새 출석부로 대체합니다. 대상자는 주니어와 시니어이며, DeepIntoDeep과 주니어 모멘텀은 주니어만, 시니어 모멘텀은 시니어만 포함합니다. 진행 예정인 일정에는 인정결석과 인정 지각만 미리 기록할 수 있고, 나머지는 미기록으로 남습니다. 결과의 totals는 상태별 인원, changed는 변경된 회원입니다.",
+      "일정 하나의 출석부를 일괄 기록합니다. 출석하지 않은 회원만 상태별로 지정하면 나머지 대상자 전원을 출석으로 기록하며, 기존 기록은 새 출석부로 대체합니다. 대상자는 주니어와 시니어이며, 일정 당시의 등급을 기준으로 DeepIntoDeep, Junior Momentum, JUNIORTHON은 주니어만, Senior Momentum은 시니어만 포함합니다. 진행 예정인 일정에는 인정결석과 인정 지각만 미리 기록할 수 있고, 나머지는 미기록으로 남습니다. 결과의 totals는 상태별 인원, changed는 변경된 회원입니다.",
     capability: "attendance:write",
     risk: "low",
     input: z.object({

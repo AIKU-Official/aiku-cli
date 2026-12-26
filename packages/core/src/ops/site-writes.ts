@@ -99,9 +99,11 @@ const aikuthonFields = {
     .optional()
     .describe("회차 번호. kind가 edition이면 필수이며, 회차가 없는 joint 대회는 null."),
   kind: z
-    .enum(["edition", "joint"])
+    .enum(["edition", "juniorthon", "joint"])
     .optional()
-    .describe("대회 종류: edition(정기), joint(타 학회와의 연합). 기본값 edition."),
+    .describe(
+      "대회 종류: edition(정기 AIKUTHON), juniorthon(JUNIORTHON), joint(협업 대회). 기본값 edition.",
+    ),
   format: z
     .enum(["datathon", "hackathon"])
     .optional()
@@ -110,7 +112,9 @@ const aikuthonFields = {
     .string()
     .min(1)
     .optional()
-    .describe("대회 이름. edition은 생략 시 회차 번호로 생성하며, joint는 필수입니다."),
+    .describe(
+      "대회 이름. edition은 생략 시 회차 번호로 생성하며, juniorthon과 joint는 필수입니다.",
+    ),
   starts_on: date.optional().describe("시작일(YYYY-MM-DD). 시즌은 이 날짜로 결정됩니다."),
   date_precision: z
     .enum(["day", "month"])

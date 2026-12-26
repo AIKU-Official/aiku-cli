@@ -31,8 +31,17 @@ export const oneMember = z
   .describe('회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.');
 export const generation = z.number().int().positive().optional().describe("가입 기수 번호. 예: 8.");
 /** The codes of session_kinds, in its order; momentum is Senior Momentum. */
-export const PROGRAMS = "deepintodeep, juniormomentum, momentum(시니어 모멘텀), seminar";
-export const KINDS = `${PROGRAMS}, event, afterparty, conference, exchange, academic, holiday, notice`;
+export const PROGRAMS = "deepintodeep, juniormomentum, momentum(Senior Momentum), seminar";
+export const KINDS = `${PROGRAMS}; Networking Day: ot, mt, hyskai, invitedtalk(연사 초청), homecoming, networkingday(그 외); AIKUTHON: juniorthon, aikuthon, jointcontest(협업 대회); conference; afterparty, academic, holiday, notice`;
+
+/** An activity over its kinds (activity_programs.code). */
+export const program = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "프로그램의 코드. 하위 종류를 모두 포함합니다: deepintodeep, momentum(Junior와 Senior), seminar, networkingday, aikuthon, conference.",
+  );
 
 export const kind = z
   .string()
