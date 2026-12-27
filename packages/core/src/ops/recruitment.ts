@@ -6,7 +6,8 @@ import { rpc } from "../fields";
 export const recruitmentOps = [
   defineOp({
     name: "recruitment.current",
-    summary: "현재 안내 중이거나 다음에 안내할 모집 회차의 일정(합격자 발표일 포함)과 지원 링크를 조회합니다.",
+    summary:
+      "현재 안내 중이거나 다음에 안내할 모집 회차의 일정(합격자 발표일 포함)과 지원 링크를 조회합니다.",
     capability: "recruitments:read",
     risk: "read",
     input: z.object({}),
