@@ -25,7 +25,7 @@ pub struct Actor {
     pub grade: Option<String>,
     #[serde(rename = "gradeLabel", default)]
     pub grade_label: Option<String>,
-    /// Titles in the generation in office, highest first: 회장, 부회장, then the heads of departments.
+    /// Titles in the generation in office, highest first: 회장, 부회장, then the leads of departments.
     #[serde(default)]
     pub positions: Vec<String>,
 }

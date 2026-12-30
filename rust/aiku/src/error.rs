@@ -15,6 +15,9 @@ pub mod code {
     pub const UNAUTHENTICATED: &str = "UNAUTHENTICATED";
     /// The network or the server failed before an answer in the contract's shape came back.
     pub const NETWORK: &str = "CLI_NETWORK";
+    /// The request was sent and no answer of the gateway's own came back, so a write may
+    /// have been saved.
+    pub const UNANSWERED: &str = "CLI_UNANSWERED";
     /// The arguments on the command line could not be read.
     pub const USAGE: &str = "CLI_USAGE";
     /// A write needs a yes and none was given.
@@ -66,6 +69,14 @@ impl Failure {
         )
     }
 
+    /// The request went out and its answer never came.
+    pub fn unanswered(err: impl fmt::Display) -> Self {
+        Failure::new(
+            code::UNANSWERED,
+            format!("서버의 응답을 받지 못했습니다. ({err})"),
+        )
+    }
+
     /// The server is there but could not answer now.
     pub fn unavailable(status: u16) -> Self {
         Failure::new(
@@ -108,7 +119,7 @@ impl Failure {
             code::NOT_FOUND => 5,
             code::AMBIGUOUS => 6,
             code::INVALID_ARGS => 7,
-            code::UNAVAILABLE | code::NETWORK | code::UPLOAD => 8,
+            code::UNAVAILABLE | code::NETWORK | code::UNANSWERED | code::UPLOAD => 8,
             code::CANCELLED | code::CONFIRM_REQUIRED => 9,
             _ => 1,
         }
@@ -145,5 +156,13 @@ mod tests {
         let failure = Failure::from_body(502, &json!("bad gateway"));
         assert_eq!(failure.code, code::NETWORK);
         assert!(failure.detail.contains("502"));
+    }
+
+    #[test]
+    fn no_answer_is_told_apart_from_no_connection() {
+        let failure = Failure::unanswered("operation timed out");
+        assert_eq!(failure.code, code::UNANSWERED);
+        assert_eq!(failure.exit_code(), 8);
+        assert!(failure.detail.contains("operation timed out"));
     }
 }

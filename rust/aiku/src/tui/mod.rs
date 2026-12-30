@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crossterm::event::{self, Event, KeyEventKind};
 
-use crate::auth::{self, LoginOptions};
+use crate::auth::{self, LoggedOut, LoginOptions};
 use crate::catalog::{self, Catalog, Policy};
 use crate::colors::Depth;
 use crate::error::{code, Failure};
@@ -58,8 +58,9 @@ pub fn launch() -> Result<i32, Failure> {
                 notice = Some(("로그인했습니다.".to_string(), false));
             }
             Exit::Logout => {
-                auth::logout()?;
-                notice = Some(("로그아웃했습니다.".to_string(), false));
+                let outcome = auth::logout()?;
+                let unsure = matches!(outcome, LoggedOut::DoneOffline);
+                notice = Some((outcome.text().to_string(), unsure));
             }
         }
     }

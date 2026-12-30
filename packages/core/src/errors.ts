@@ -51,6 +51,22 @@ function databaseText(error: unknown): string {
     .join(" ");
 }
 
+/** What the schema found wrong with the arguments; those the operation does not have come first. */
+function argumentsText(error: z.ZodError): string {
+  const unknown: string[] = [];
+  const rest: z.core.$ZodIssue[] = [];
+  for (const issue of error.issues) {
+    if (issue.code === "unrecognized_keys") unknown.push(...issue.keys);
+    else rest.push(issue);
+  }
+  return [
+    ...(unknown.length
+      ? [`존재하지 않는 인자입니다: ${unknown.join(", ")}. 인자의 이름을 확인해 주세요.`]
+      : []),
+    ...(rest.length ? [z.prettifyError({ issues: rest })] : []),
+  ].join("\n");
+}
+
 /** A refusal or failure, with a message in Korean that says what to do next. */
 export class OpError extends Error {
   readonly code: OpErrorCode;
@@ -70,7 +86,7 @@ export class OpError extends Error {
 export function toOpError(error: unknown): OpError {
   if (error instanceof OpError) return error;
   if (error instanceof z.ZodError) {
-    return new OpError("OPS_INVALID_ARGS", z.prettifyError(error), { cause: error });
+    return new OpError("OPS_INVALID_ARGS", argumentsText(error), { cause: error });
   }
   const { message, detail, code } = (error ?? {}) as {
     message?: unknown;

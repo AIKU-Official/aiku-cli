@@ -396,15 +396,15 @@ pub fn complete(catalog: &Catalog, tree: &[Node], before: &str) -> Completion {
     if let Some(last) = rest.last().filter(|_| !word.starts_with('-')) {
         if let Some(field) = fields.iter().find(|f| flag_of(f) == *last) {
             if field.kind != Kind::Boolean {
-                if field.choices.is_empty() {
+                let options = field.options();
+                if options.is_empty() {
                     out.hint = Some(format!("{last}  {}", field_note(field)));
                 } else {
-                    out.items = field
-                        .choices
-                        .iter()
+                    out.items = options
+                        .into_iter()
                         .filter(|c| c.starts_with(&word))
                         .map(|c| Suggestion {
-                            text: c.clone(),
+                            text: c,
                             note: String::new(),
                             kind: SuggestionKind::Value,
                             dim: false,

@@ -222,6 +222,7 @@ export const siteWriteOps = [
       "소식 하나의 종류, 제목, 대회 또는 주최 기관, 요약, 날짜, 링크, 관련 회원, 전체 인원수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "news:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       news: newsId,
       kind: newsKind.optional(),
@@ -356,6 +357,7 @@ export const siteWriteOps = [
       "AIKUTHON의 정보와 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
     capability: "aikuthons:write",
     risk: "low",
+    destructive: true,
     input: z.object({ aikuthon: aikuthonRef, ...aikuthonFields, dry_run: dryRun }),
     rpc: rpc("aikuthons_update"),
     examples: ['aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"'],

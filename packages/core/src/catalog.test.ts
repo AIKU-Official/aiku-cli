@@ -6,7 +6,9 @@ const WORD = /^[a-z0-9_-]+$/;
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 const ID = "00000000-0000-4000-8000-0000000000b1";
 /** What an update of either is told apart by; an add leaves it out unread. */
-const ids = { news: ID, publication: ID };
+/** The paper or the news item an update is of; an addition has none. */
+const idOf = (name: string) =>
+  name === "news.update" ? { news: ID } : name === "publications.update" ? { publication: ID } : {};
 
 /** Every key and every enum or const value in a JSON Schema. */
 function schemaWords(node: unknown): string[] {
@@ -143,6 +145,7 @@ describe("catalog", () => {
       "aikuthons.awards_set",
       "aikuthons.organizers_set",
       "aikuthons.remove",
+      "aikuthons.update",
       "attendance.clear",
       "attendance.take",
       "calendar.renew",
@@ -150,20 +153,25 @@ describe("catalog", () => {
       "history.undo",
       "members.remove",
       "news.remove",
+      "news.update",
       "points.remove",
       "points.reset",
       "positions.remove",
       "projects.files_set",
       "projects.remove",
+      "projects.update",
       "publications.remove",
+      "publications.update",
       "recruitments.remove",
       "roots.transfer",
+      "schedule.set",
       "sessions.remove",
       "signups.reject",
       "tags.merge",
       "tags.remove",
       "talks.files_remove",
       "talks.remove",
+      "talks.update",
     ]);
     // A name that says so is never left out, whatever is added later.
     for (const op of catalog.filter((one) => one.risk !== "read")) {
@@ -183,10 +191,27 @@ describe("catalog", () => {
     }
   });
 
-  it("clears a project's tags with an empty list, but keeps a lead", () => {
+  it("clears a project's tags and people with an empty list, but takes no empty list of leads", () => {
     const shape = catalog.find((op) => op.name === "projects.update")!.input.shape as Shape;
     expect(shape.tags!.safeParse([]).success).toBe(true);
+    expect(shape.members!.safeParse([]).success).toBe(true);
     expect(shape.leads!.safeParse([]).success).toBe(false);
+  });
+
+  it("clears a season's tracks with an empty list", () => {
+    const shape = catalog.find((op) => op.name === "schedule.set")!.input.shape as Shape;
+    expect(shape.tracks!.safeParse([]).success).toBe(true);
+  });
+
+  it("refuses an argument an operation does not have", () => {
+    for (const op of catalog) {
+      const result = op.input.safeParse({ dryRun: true });
+      expect(result.success, op.name).toBe(false);
+      expect(
+        result.error!.issues.some((issue) => issue.code === "unrecognized_keys"),
+        op.name,
+      ).toBe(true);
+    }
   });
 
   it("lets every member see to their own things, whom no argument can name", () => {
@@ -347,7 +372,8 @@ describe("catalog", () => {
   it("counts everyone on a paper or a team, members or not", () => {
     for (const name of ["news.add", "news.update", "publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
-      const read = (people_count: unknown) => input.safeParse({ ...ids, title: "t", people_count });
+      const read = (people_count: unknown) =>
+        input.safeParse({ ...idOf(name), title: "t", people_count });
       // 0 clears it; fewer than the members listed is the database's to refuse.
       for (const count of [0, 1, 5, 1000]) {
         expect(read(count).data, `${name} ${count}`).toMatchObject({ people_count: count });
@@ -363,7 +389,12 @@ describe("catalog", () => {
     for (const name of ["publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
       const read = (author_positions: unknown) =>
-        input.safeParse({ ...ids, title: "t", members: ["홍길동", "김철수"], author_positions });
+        input.safeParse({
+          ...idOf(name),
+          title: "t",
+          members: ["홍길동", "김철수"],
+          author_positions,
+        });
       // "0" is a place not known; an MCP client may send plain integers. How many there
       // are, and which may repeat, is the database's to check.
       for (const places of [
@@ -399,7 +430,8 @@ describe("catalog", () => {
     for (const name of ["publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
       for (const key of links) {
-        const read = (address: unknown) => input.safeParse({ ...ids, title: "t", [key]: address });
+        const read = (address: unknown) =>
+          input.safeParse({ ...idOf(name), title: "t", [key]: address });
         // "" clears it; the right site for each is the database's to check.
         for (const address of ["https://example.com/a", "http://example.com", ""]) {
           expect(read(address).data, `${name} ${key}`).toMatchObject({ [key]: address });
@@ -414,7 +446,8 @@ describe("catalog", () => {
   it("takes the date of a paper or a news item as a year, a month or a day", () => {
     for (const name of ["news.add", "news.update", "publications.add", "publications.update"]) {
       const { input } = catalog.find((op) => op.name === name)!;
-      const read = (published_on: unknown) => input.safeParse({ ...ids, title: "t", published_on });
+      const read = (published_on: unknown) =>
+        input.safeParse({ ...idOf(name), title: "t", published_on });
       for (const value of ["2024", "2024-10", "2024-10-19", "2024-02-29", ""]) {
         expect(read(value).data, `${name} ${value}`).toMatchObject({ published_on: value });
       }

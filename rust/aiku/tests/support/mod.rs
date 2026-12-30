@@ -28,6 +28,10 @@ pub struct Options {
     pub port: u16,
     /// Token requests answered with a 500 before the endpoint works.
     pub failing_tokens: usize,
+    /// Refuse to revoke tokens, with a 503.
+    pub failing_revoke: bool,
+    /// Answer an operation that is no dry run with a proxy's 502 page, after it ran.
+    pub lost_answers: bool,
 }
 
 impl Default for Options {
@@ -39,6 +43,8 @@ impl Default for Options {
             interval: 1,
             port: 0,
             failing_tokens: 0,
+            failing_revoke: false,
+            lost_answers: false,
         }
     }
 }
@@ -314,6 +320,9 @@ fn route(
             let f = form(body);
             if let Some(token) = field(&f, "token") {
                 s.revoked.push(token.to_string());
+                if options.failing_revoke {
+                    return Response::from_string("").with_status_code(503);
+                }
                 s.valid_access.remove(token);
                 s.valid_refresh.remove(token);
             }
@@ -347,6 +356,9 @@ fn route(
             let name = &p["/api/ops/".len()..];
             let args: Value = serde_json::from_str(body).unwrap_or(Value::Null);
             s.calls.push((name.to_string(), args.clone()));
+            if options.lost_answers && args["dry_run"] != json!(true) {
+                return Response::from_string("<html>Bad Gateway</html>").with_status_code(502);
+            }
             run_op(name, &args, &s, base)
         }
         _ => error(404, "OPS_NOT_FOUND", "없는 주소입니다."),

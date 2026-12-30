@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { date, dryRun, guests, list, PROGRAMS, rpc, season } from "../fields";
+import { date, dryRun, guests, list, PROGRAMS, replacement, rpc, season } from "../fields";
 
 /**
  * A program's schedule (일정표) in one season: which numbered session is on which
@@ -63,14 +63,15 @@ export const scheduleOps = [
       "시즌의 일정표(회차별 날짜와 발표자)를 일괄 저장합니다. 존재하지 않는 회차는 생성하고 기존 회차는 날짜를 변경합니다. 발표자마다 빈 발표를 생성하며, 내용은 발표자가 사이트에서 등록합니다. 유지되는 발표자의 제목과 자료는 변경하지 않고, 회차가 변경된 발표자의 발표는 내용과 함께 이동합니다. 명시하지 않은 회차는 변경하지 않습니다. momentum은 tracks로 시즌의 트랙을 지정합니다.",
     capability: "sessions:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       season: z
         .string()
         .min(1)
         .describe("일정표의 시즌: 27-1, 27-winter. 존재하지 않는 시즌은 날짜에 맞춰 생성합니다."),
       kind: program,
-      tracks: list(
-        "시즌의 전체 트랙을 순서대로 나열한 약어 목록: cv, nlp, rl. momentum에만 지정합니다. 생략 시 변경하지 않습니다.",
+      tracks: replacement(
+        "시즌의 전체 트랙을 순서대로 나열한 약어 목록: cv, nlp, rl. momentum에만 지정합니다. 생략 시 변경하지 않으며, 빈 목록 []은 모두 제거합니다. 제외한 트랙에 발표가 있으면 거부합니다.",
       ).optional(),
       rows: z
         .union([z.array(row).min(1), z.string().min(1)])

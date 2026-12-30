@@ -162,24 +162,29 @@ export const guests = list(
 
 /**
  * A set of members, as SQL's WHERE: names or ids, or filters. The database
- * (ops.select_members) reads exactly these keys, refuses names with filters, and
- * refuses an empty choice, so a command never reaches everyone by accident.
+ * (ops.select_members) reads exactly these keys, refuses names with a grade or with all
+ * (a generation beside names only says which of the namesakes is meant), and refuses an
+ * empty choice, so a command never reaches everyone by accident.
  */
 export const memberSelector = {
   members: list(
-    '회원 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다. generation, grade, all과 함께 사용할 수 없습니다.',
+    '회원 이름 또는 id 목록. 동명이인은 "홍길동(7)" 형식 또는 generation으로 기수를 지정합니다. grade, all과 함께 사용할 수 없습니다.',
   ).optional(),
   generation: z
     .number()
     .int()
     .min(0)
     .optional()
-    .describe("해당 기수 전원을 선택합니다. members와 함께 사용할 수 없습니다. 예: 8."),
+    .describe(
+      "해당 기수 전원을 선택합니다. members와 함께 지정하면 이름을 그 기수에서 찾습니다. 예: 8.",
+    ),
   grade: grade.optional().describe("해당 등급 전원을 선택합니다: junior, senior, active_ob, ob."),
   include_ob: z
     .boolean()
     .optional()
-    .describe("generation 또는 all로 선택할 때 OB 포함 여부. 기본값 false."),
+    .describe(
+      "generation 또는 all로 선택할 때 OB 포함 여부. members에는 적용되지 않습니다. 기본값 false.",
+    ),
   all: z.boolean().optional().describe("활동 중인 회원 전원을 선택합니다."),
 };
 

@@ -140,6 +140,7 @@ export const contentWriteOps = [
       "발표를 수정합니다. 복수 발표(talks)에는 키워드와 트랙만 일괄 적용할 수 있고, 제목과 발표자는 발표 하나(talk)에만 적용할 수 있습니다. speakers와 guests는 기존 발표자 전체를 대체합니다.",
     capability: "sessions:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       talk: z.uuid().optional().describe("발표 id. talks_list로 조회합니다."),
       talks: ids("발표 id 목록. 키워드 또는 트랙을 일괄 변경할 때 지정합니다.").optional(),
@@ -281,6 +282,7 @@ export const contentWriteOps = [
       "프로젝트를 수정합니다. 복수 프로젝트(projects)에는 시즌과 태그만 일괄 적용할 수 있고, 나머지는 하나(project)에만 적용할 수 있습니다. members와 guests는 참여자 전체를, tags는 태그 전체를 대체하며, add_와 remove_ 인자는 개별 항목을 추가하거나 제거합니다.",
     capability: "projects:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       project: z.uuid().optional().describe("프로젝트 id. projects_list로 조회합니다."),
       projects: ids("프로젝트 id 목록. 시즌 또는 태그를 일괄 변경할 때 지정합니다.").optional(),
@@ -291,8 +293,8 @@ export const contentWriteOps = [
         .describe(`변경할 시즌: ${SEASONS}. 등수가 있는 프로젝트는 활동 점수 권한이 필요합니다.`),
       title: z.string().min(1).optional().describe("새 제목."),
       ...projectFields,
-      members: list(
-        "새 참여자(회원) 목록. guests와 함께 기존 참여자 전체를 대체합니다. 유지되는 참여자의 팀장 지정은 변경하지 않습니다.",
+      members: replacement(
+        "새 참여자(회원) 목록. guests와 함께 기존 참여자 전체를 대체합니다. 유지되는 참여자의 팀장 지정은 변경하지 않습니다. 빈 목록 []은 모두 제거합니다.",
       ).optional(),
       guests: list(
         "새 참여자 중 명단에 없는 사람의 이름 목록. members와 함께 기존 참여자 전체를 대체합니다.",

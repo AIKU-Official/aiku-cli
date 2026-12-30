@@ -230,8 +230,28 @@ pub fn login(options: &LoginOptions) -> Result<Actor, Failure> {
 pub enum LoggedOut {
     NotSignedIn,
     Done,
-    /// Signed out here, but the server could not be told.
+    /// Signed out here, but the server did not say that the tokens were revoked.
     DoneOffline,
+}
+
+impl LoggedOut {
+    /// The word `aiku logout --json` answers with.
+    pub fn state(&self) -> &'static str {
+        match self {
+            LoggedOut::NotSignedIn => "not_signed_in",
+            LoggedOut::Done => "signed_out",
+            LoggedOut::DoneOffline => "signed_out_offline",
+        }
+    }
+
+    /// One line, which the command screen shows in its status bar.
+    pub fn text(&self) -> &'static str {
+        match self {
+            LoggedOut::NotSignedIn => "로그인되어 있지 않습니다.",
+            LoggedOut::Done => "로그아웃했습니다.",
+            LoggedOut::DoneOffline => "로그아웃했습니다. 서버의 토큰 폐기는 확인되지 않았습니다.",
+        }
+    }
 }
 
 pub fn logout() -> Result<LoggedOut, Failure> {
@@ -239,10 +259,12 @@ pub fn logout() -> Result<LoggedOut, Failure> {
         return Ok(LoggedOut::NotSignedIn);
     };
     let api = Api::new(&creds.base_url);
-    let told = api.revoke(&creds.refresh_token).is_ok() && api.revoke(&creds.access_token).is_ok();
+    // Both are tried: the access token must not live on because the first request failed.
+    let refresh = api.revoke(&creds.refresh_token);
+    let access = api.revoke(&creds.access_token);
     credentials::delete()?;
     catalog::forget_cache();
-    Ok(if told {
+    Ok(if refresh.is_ok() && access.is_ok() {
         LoggedOut::Done
     } else {
         LoggedOut::DoneOffline

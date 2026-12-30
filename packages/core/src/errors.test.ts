@@ -20,6 +20,16 @@ describe("toOpError", () => {
     expect(toOpError(result.error).code).toBe("OPS_INVALID_ARGS");
   });
 
+  it("names the arguments an operation does not have, before what else is wrong", () => {
+    const input = z.object({ grade: z.enum(["junior", "senior"]).optional() }).strict();
+    expect(toOpError(input.safeParse({ gradee: "junior", dryRun: true }).error)).toMatchObject({
+      code: "OPS_INVALID_ARGS",
+      message: "존재하지 않는 인자입니다: gradee, dryRun. 인자의 이름을 확인해 주세요.",
+    });
+    const both = toOpError(input.safeParse({ gradee: "junior", grade: "ob" }).error).message;
+    expect(both).toMatch(/^존재하지 않는 인자입니다: gradee\. .+\n.*grade/s);
+  });
+
   it("does not pass on the text of unexpected errors", () => {
     const error = toOpError(new Error('relation "secret_table" does not exist'));
     expect(error.code).toBe("OPS_UNAVAILABLE");

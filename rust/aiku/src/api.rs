@@ -180,13 +180,19 @@ impl Api {
         Ok(TokenAnswer::Error { error, description })
     }
 
-    /// RFC 7009: always 200, so only the network can fail.
+    /// RFC 7009: 200 whether or not the token was known, so any other status says that it
+    /// was not revoked.
     pub fn revoke(&self, token: &str) -> Result<(), Failure> {
-        self.http
+        let response = self
+            .http
             .post(self.url("/api/oauth/revoke"))
             .form(&[("token", token), ("client_id", CLIENT_ID)])
             .send()
             .map_err(Failure::network)?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(Failure::unavailable(status.as_u16()));
+        }
         Ok(())
     }
 
@@ -221,6 +227,9 @@ impl Api {
         }
     }
 
+    /// Runs one operation. A request that never left is a `code::NETWORK` failure. One that
+    /// was sent and got no answer of the gateway's own (a time-out, a proxy's page, an
+    /// answer cut short) is `code::UNANSWERED`: a write may have been saved by then.
     pub fn call(&self, token: &str, name: &str, args: &Value) -> Result<CallAnswer, Failure> {
         let response = self
             .http
@@ -229,22 +238,28 @@ impl Api {
             .header(AUTHORIZATION, format!("Bearer {token}"))
             .json(args)
             .send()
-            .map_err(Failure::network)?;
+            .map_err(|err| {
+                if err.is_connect() || err.is_builder() {
+                    Failure::network(err)
+                } else {
+                    Failure::unanswered(err)
+                }
+            })?;
         let status = response.status();
         if status == StatusCode::UNAUTHORIZED {
             return Ok(CallAnswer::Unauthorized);
         }
         let body = read_json(response).unwrap_or(Value::Null);
         if status.is_success() {
-            return Ok(match body.get("result") {
-                Some(result) => CallAnswer::Result(result.clone()),
-                None => CallAnswer::Failed(Failure::from_body(status.as_u16(), &body)),
-            });
+            if let Some(result) = body.get("result") {
+                return Ok(CallAnswer::Result(result.clone()));
+            }
         }
-        Ok(CallAnswer::Failed(Failure::from_body(
-            status.as_u16(),
-            &body,
-        )))
+        let mut failure = Failure::from_body(status.as_u16(), &body);
+        if failure.code == code::NETWORK && (status.is_success() || status.is_server_error()) {
+            failure.code = code::UNANSWERED.to_string();
+        }
+        Ok(CallAnswer::Failed(failure))
     }
 }
 

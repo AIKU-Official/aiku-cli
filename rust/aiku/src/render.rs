@@ -38,7 +38,7 @@ const HEADER_FLOOR: usize = 8;
 /// The widest a table's column gets when there is no limit.
 const UNLIMITED_CELL: usize = 60;
 
-fn seg(text: impl Into<String>, tone: Tone) -> Seg {
+pub fn seg(text: impl Into<String>, tone: Tone) -> Seg {
     Seg {
         text: text.into(),
         tone,
@@ -399,7 +399,7 @@ fn cell_text(value: &Value) -> String {
 
 /// A value on one line for a reader: people as their names, any other nested value as
 /// what it holds (`2024 3, 2025 5`). `--json` has it as it came.
-fn compact(value: &Value) -> String {
+pub fn compact(value: &Value) -> String {
     match value {
         Value::Array(items) if !items.is_empty() => {
             let parts: Vec<String> = items.iter().map(compact_item).collect();

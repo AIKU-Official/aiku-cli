@@ -11,7 +11,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::catalog::{level_label, risk_label, Operation, HIGH_RISK_NOTE};
 use crate::colors::{self, gradient};
-use crate::render::{self, fit, wrap};
+use crate::render::{self, fit, wrap, Seg};
 use crate::schema::Kind;
 use crate::{cli, logo};
 
@@ -27,6 +27,8 @@ pub const MIN_WIDTH: u16 = 40;
 pub const MIN_HEIGHT: u16 = 12;
 /// From this width the menu and the pane sit side by side.
 const TWO_PANES: u16 = 80;
+/// The widest the question before a write gets.
+const CONFIRM_WIDTH: u16 = 96;
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
@@ -647,19 +649,17 @@ fn draw_form(frame: &mut Frame, app: &App, area: Rect, index: usize, focused: bo
         lines.push(Line::raw(""));
     }
 
-    let running = app.running.as_ref().is_some_and(|r| r.op == index);
+    let running = app.running.as_ref().filter(|r| r.op == index);
     let on_button = focused && form.on_button();
     if on_button {
         cursor_line = lines.len();
     }
-    let label = if running {
-        format!(" {} 실행 중… ", app.spinner())
-    } else if op.is_write() {
-        " 확인 후 실행 ".to_string()
-    } else {
-        " 실행 ".to_string()
+    let label = match running {
+        Some(running) => format!(" {} {} ", app.spinner(), running.label()),
+        None if op.is_write() => " 확인 후 실행 ".to_string(),
+        None => " 실행 ".to_string(),
     };
-    let button_style = if running || on_button {
+    let button_style = if running.is_some() || on_button {
         theme.pill(colors::GREEN)
     } else {
         theme.pill(colors::LINE)
@@ -679,6 +679,15 @@ fn draw_form(frame: &mut Frame, app: &App, area: Rect, index: usize, focused: bo
     let height = usize::from(inner.height);
     let scroll = cursor_line.saturating_sub(height.saturating_sub(4));
     frame.render_widget(Paragraph::new(lines).scroll((scroll as u16, 0)), inner);
+}
+
+/// Rendered lines in the theme's colours.
+fn styled(theme: &Theme, lines: Vec<render::Line>) -> Vec<Line<'static>> {
+    let span = |seg: Seg| Span::styled(seg.text, theme.tone(seg.tone));
+    lines
+        .into_iter()
+        .map(|line| Line::from(line.into_iter().map(span).collect::<Vec<_>>()))
+        .collect()
 }
 
 fn draw_result(frame: &mut Frame, app: &mut App, area: Rect, focused: bool) {
@@ -716,16 +725,7 @@ fn draw_result(frame: &mut Frame, app: &mut App, area: Rect, focused: bool) {
             .lines()
             .map(|l| Line::raw(l.to_string()))
             .collect(),
-        Ok(value) => render::render(value, width)
-            .into_iter()
-            .map(|line| {
-                Line::from(
-                    line.into_iter()
-                        .map(|seg| Span::styled(seg.text, theme.tone(seg.tone)))
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .collect(),
+        Ok(value) => styled(&theme, render::render(value, width)),
     };
     let max_scroll = lines.len().saturating_sub(usize::from(inner.height)) as u16;
     result.scroll = result.scroll.min(max_scroll);
@@ -762,17 +762,32 @@ fn draw_sign_in(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), inner);
 }
 
-fn draw_confirm(frame: &mut Frame, app: &App, body: Rect) {
-    let theme = &app.theme;
-    let Some((index, args)) = &app.confirm else {
+/// The question before a write: what the database says it would do, or the arguments when
+/// it has no dry run. What does not fit scrolls, over an answer line that stays.
+fn draw_confirm(frame: &mut Frame, app: &mut App, body: Rect) {
+    let theme = app.theme;
+    let Some(confirm) = app.confirm.as_mut() else {
         return;
     };
-    let Some(op) = app.op(*index) else {
+    let catalog = app.catalog.as_ref();
+    let Some(op) = catalog.and_then(|c| c.operations.get(confirm.op)) else {
         return;
     };
-    let preview = cli::preview_lines(op, args);
-    let width = body.width.saturating_sub(6).min(72);
-    let height = (preview.len() as u16 + 5).min(body.height);
+    let width = body.width.saturating_sub(6).min(CONFIRM_WIDTH);
+    // Inside the border and the padding.
+    let room = usize::from(width.saturating_sub(6));
+    let lines = match &confirm.plan {
+        Some(plan) => {
+            // The warnings come before the rest, so that they are seen without scrolling.
+            let mut lines = cli::plan_head(op);
+            lines.extend(cli::plan_warnings(plan, room));
+            lines.extend(cli::plan_body(plan, room));
+            lines
+        }
+        None => cli::preview_lines(op, &confirm.args, room),
+    };
+    let total = lines.len();
+    let height = (total.min(usize::from(u16::MAX) - 5) as u16 + 5).min(body.height);
     let rect = Rect::new(
         body.x + (body.width - width) / 2,
         body.y + body.height.saturating_sub(height) / 2,
@@ -792,24 +807,33 @@ fn draw_confirm(frame: &mut Frame, app: &App, body: Rect) {
         .padding(Padding::new(2, 2, 1, 0));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
-    let mut lines: Vec<Line> = preview
-        .into_iter()
-        .map(|line| {
-            Line::from(
-                line.into_iter()
-                    .map(|seg| Span::styled(seg.text, theme.tone(seg.tone)))
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect();
-    lines.push(Line::raw(""));
-    lines.push(Line::from(vec![
+    let [text, _, answer] = Layout::vertical([
+        Constraint::Min(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+
+    let hidden = total.saturating_sub(usize::from(text.height));
+    confirm.scroll = confirm.scroll.min(hidden as u16);
+    let shown = Paragraph::new(styled(&theme, lines)).scroll((confirm.scroll, 0));
+    frame.render_widget(shown, text);
+
+    let mut keys = vec![
         Span::styled(" y ", theme.pill(colors::GREEN)),
         Span::styled(" 실행   ", theme.muted()),
         Span::styled("n", theme.bold()),
         Span::styled(" 취소", theme.muted()),
-    ]));
-    frame.render_widget(Paragraph::new(lines), inner);
+    ];
+    if hidden > 0 {
+        let seen = usize::from(confirm.scroll) + usize::from(text.height);
+        keys.push(Span::styled("   ↑↓", theme.bold()));
+        keys.push(Span::styled(
+            format!(" 스크롤 ({seen}/{total}행)"),
+            theme.muted(),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(keys)), answer);
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
@@ -838,7 +862,12 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
     if let Some(base) = &app.base_label {
         left.push(Span::styled(format!("  {base}"), theme.muted()));
     }
-    if let Some((message, error)) = &app.status {
+    if let Some(running) = &app.running {
+        left.push(Span::styled(
+            format!("  {} {}", app.spinner(), running.label()),
+            theme.accent(),
+        ));
+    } else if let Some((message, error)) = &app.status {
         left.push(Span::raw("  "));
         left.push(Span::styled(
             message.clone(),
@@ -852,7 +881,7 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
     let hints: &[(&str, &str)] = if !app.signed_in() {
         &[("Enter", "로그인"), ("q", "종료")]
     } else if app.confirm.is_some() {
-        &[("y", "실행"), ("n", "취소")]
+        &[("y", "실행"), ("n", "취소"), ("↑↓", "스크롤")]
     } else {
         match (app.focus, app.pane) {
             (Focus::Prompt, _) => &[
@@ -867,6 +896,7 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, with_identity: bool) {
                 ("←→", "선택"),
                 ("Enter", "다음·실행"),
                 ("Esc", "목록"),
+                ("\"\"", "빈 값"),
             ],
             (Focus::Pane, Pane::Result) => &[("↑↓", "스크롤"), ("r", "JSON"), ("Esc", "양식")],
             _ => &[

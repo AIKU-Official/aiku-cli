@@ -142,6 +142,7 @@ export const publicationsOps = [
       "논문 하나의 제목, 학회 또는 학술지, 날짜, 요약, 링크, 저자, 저자 순서, 전체 저자 수를 수정합니다. 지정한 항목만 변경하며, members는 기존 회원 전체를 대체합니다.",
     capability: "publications:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       publication: publicationId,
       title: z.string().min(1).optional().describe("새 제목."),

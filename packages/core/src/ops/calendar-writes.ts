@@ -125,7 +125,7 @@ export const calendarWriteOps = [
       date: date
         .optional()
         .describe(
-          "새 날짜(YYYY-MM-DD). 일정 하나에만 적용합니다. 회차가 있는 프로그램은 같은 시즌 안에서만 변경할 수 있습니다.",
+          "새 날짜(YYYY-MM-DD). 일정 하나에만 적용합니다. 회차가 있는 프로그램은 회차를 함께 계산하는 기간(winter와 1, summer와 2) 안에서만 변경할 수 있습니다.",
         ),
       shift_days: z
         .number()

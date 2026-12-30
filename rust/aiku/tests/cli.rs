@@ -377,6 +377,71 @@ fn a_server_error_does_not_end_the_sign_in() {
 }
 
 #[test]
+fn what_the_cached_catalog_lacks_is_looked_up_once() {
+    let mock = Mock::start(Options::default());
+    let env = Env::signed_in(&mock);
+    assert!(env.run(&["--help"]).status.success());
+    // The cache holds an older catalog, in which members find had no --generation.
+    let path = env.cache().join("catalog.json");
+    let mut cache = read_json(&path);
+    cache["etag"] = json!("\"catalog-v0\"");
+    for op in cache["catalog"]["operations"].as_array_mut().unwrap() {
+        if op["name"] == "members.find" {
+            let properties = op["input"]["properties"].as_object_mut().unwrap();
+            assert!(properties.remove("generation").is_some());
+        }
+    }
+    std::fs::write(&path, cache.to_string()).unwrap();
+    let output = env.run(&["members", "find", "--query", "홍", "--generation", "7"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(mock.state().catalog_requests, 2);
+
+    // What the newest catalog does not have either is refused.
+    let output = env.run(&["members", "find", "--query", "홍", "--nothing"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--nothing"), "{}", stderr(&output));
+    assert_eq!(mock.state().catalog_requests, 3);
+    mock.stop();
+}
+
+#[test]
+fn a_write_whose_answer_is_lost_says_that_it_may_be_saved() {
+    let mock = Mock::start(Options {
+        lost_answers: true,
+        ..Default::default()
+    });
+    let env = Env::signed_in(&mock);
+    let detail = |args: &[&str]| {
+        let output = env.run(args);
+        assert_eq!(output.status.code(), Some(8), "{}", stdout(&output));
+        let answer: Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+        assert_eq!(answer["error"]["code"], "CLI_UNANSWERED");
+        answer["error"]["detail"].as_str().unwrap().to_string()
+    };
+    let write = detail(&[
+        "points",
+        "add",
+        "--members",
+        "홍길동",
+        "--points",
+        "-1",
+        "--title",
+        "지각",
+        "--yes",
+        "--json",
+    ]);
+    assert!(write.contains("502"), "{write}");
+    assert!(write.contains("이미 저장되었을 수 있습니다"), "{write}");
+    assert!(write.contains("aiku history list"), "{write}");
+    assert_eq!(mock.state().calls.len(), 1, "it is not sent again");
+
+    // A read saves nothing, so there is nothing to look for.
+    let read = detail(&["members", "find", "--query", "홍", "--json"]);
+    assert!(!read.contains("저장"), "{read}");
+    mock.stop();
+}
+
+#[test]
 fn login_waits_through_a_server_error() {
     let mock = Mock::start(Options {
         pending_polls: 0,
@@ -628,6 +693,22 @@ fn logout_revokes_and_deletes_the_file() {
     assert!(mock.state().revoked.contains(&"refresh-0".to_string()));
     let output = env.run(&["logout"]);
     assert!(stdout(&output).contains("로그인되어 있지 않습니다"));
+    mock.stop();
+}
+
+#[test]
+fn logout_says_when_the_server_did_not_revoke_the_tokens() {
+    let mock = Mock::start(Options {
+        failing_revoke: true,
+        ..Default::default()
+    });
+    let env = Env::signed_in(&mock);
+    let output = env.run(&["logout"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("폐기는 확인되지 않았습니다"), "{out}");
+    assert!(!env.credentials().exists());
+    assert_eq!(mock.state().revoked, ["refresh-0", "access-0"]);
     mock.stop();
 }
 

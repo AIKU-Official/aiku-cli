@@ -62,19 +62,31 @@ impl Session {
         Ok(self.creds.access_token.clone())
     }
 
+    /// Takes the pair on disk when it is another one and not older: the MCP server or
+    /// another `aiku` has traded the refresh token held here, which is of no more use. That
+    /// pair may have run out too, and then it is the one to trade. Answers whether its
+    /// access token can be used as it is.
+    fn adopt(&mut self, disk: Option<Credentials>) -> bool {
+        let Some(disk) = disk else {
+            return false;
+        };
+        if disk.base_url != self.creds.base_url
+            || disk.refresh_token == self.creds.refresh_token
+            || disk.older_than(&self.creds)
+        {
+            return false;
+        }
+        self.creds = disk;
+        !self.creds.needs_refresh()
+    }
+
     /// Trades the refresh token for new tokens. Refresh tokens rotate, and the MCP server
-    /// may share the file, so a newer pair already on disk is taken instead. Only the
+    /// may share the file, so a newer pair already on disk is taken first. Only the
     /// server's refusal ends the sign-in; when it cannot be reached or cannot answer, the
     /// request is tried once more and the saved sign-in is kept.
     pub fn refresh(&mut self) -> Result<(), Failure> {
-        if let Some(disk) = credentials::load() {
-            if disk.base_url == self.creds.base_url
-                && disk.refresh_token != self.creds.refresh_token
-                && !disk.needs_refresh()
-            {
-                self.creds = disk;
-                return Ok(());
-            }
+        if self.adopt(credentials::load()) {
+            return Ok(());
         }
         let form = [
             ("grant_type", "refresh_token"),
@@ -140,5 +152,48 @@ impl Session {
             CallAnswer::Failed(failure) => Err(failure),
             CallAnswer::Unauthorized => Err(Failure::sign_in_again()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(refresh_token: &str, expires_at: &str) -> Credentials {
+        Credentials {
+            base_url: "https://aiku.kr".into(),
+            access_token: "a".into(),
+            refresh_token: refresh_token.into(),
+            expires_at: expires_at.into(),
+            member: StoredMember {
+                id: "m-1".into(),
+                name: "홍길동".into(),
+                level: "general".into(),
+            },
+        }
+    }
+
+    #[test]
+    fn a_newer_pair_on_disk_is_taken_even_when_it_has_run_out() {
+        let held = pair("r-1", "2000-01-01T00:00:00Z");
+        let mut session = Session::from_parts(Api::new("https://aiku.kr"), held);
+        // Run out as well: its refresh token is the one to trade.
+        assert!(!session.adopt(Some(pair("r-2", "2000-01-01T01:00:00Z"))));
+        assert_eq!(session.credentials().refresh_token, "r-2");
+        // Still good: nothing to trade.
+        assert!(session.adopt(Some(pair("r-3", "2999-01-01T00:00:00Z"))));
+        assert_eq!(session.credentials().refresh_token, "r-3");
+    }
+
+    #[test]
+    fn a_pair_that_is_older_or_of_another_server_is_not_taken() {
+        let held = pair("r-2", "2000-01-01T01:00:00Z");
+        let mut session = Session::from_parts(Api::new("https://aiku.kr"), held);
+        assert!(!session.adopt(None));
+        assert!(!session.adopt(Some(pair("r-1", "2000-01-01T00:00:00Z"))));
+        let mut other = pair("r-9", "2999-01-01T00:00:00Z");
+        other.base_url = "http://localhost:3000".into();
+        assert!(!session.adopt(Some(other)));
+        assert_eq!(session.credentials().refresh_token, "r-2");
     }
 }

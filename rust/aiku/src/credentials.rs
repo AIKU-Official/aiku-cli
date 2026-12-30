@@ -34,16 +34,27 @@ impl Credentials {
         (Utc::now() + Duration::seconds(expires_in)).to_rfc3339_opts(SecondsFormat::Secs, true)
     }
 
+    /// When the access token runs out, or none when the time cannot be read.
+    fn expires(&self) -> Option<DateTime<Utc>> {
+        let at = DateTime::parse_from_rfc3339(&self.expires_at).ok()?;
+        Some(at.with_timezone(&Utc))
+    }
+
     /// True when the access token has under a minute left, or its time cannot be read.
     pub fn needs_refresh(&self) -> bool {
         self.needs_refresh_at(Utc::now())
     }
 
     pub fn needs_refresh_at(&self, now: DateTime<Utc>) -> bool {
-        match DateTime::parse_from_rfc3339(&self.expires_at) {
-            Ok(at) => at.with_timezone(&Utc) - now < Duration::seconds(REFRESH_MARGIN_SECS),
-            Err(_) => true,
+        match self.expires() {
+            Some(at) => at - now < Duration::seconds(REFRESH_MARGIN_SECS),
+            None => true,
         }
+    }
+
+    /// Whether this pair was issued before the other, told by when the two run out.
+    pub fn older_than(&self, other: &Credentials) -> bool {
+        self.expires() < other.expires()
     }
 }
 
@@ -110,6 +121,15 @@ mod tests {
         assert!(sample("2026-12-21T10:00:59Z").needs_refresh_at(now));
         assert!(sample("2026-12-21T09:00:00Z").needs_refresh_at(now));
         assert!(sample("not a time").needs_refresh_at(now));
+    }
+
+    #[test]
+    fn tells_the_older_pair_by_its_expiry() {
+        let old = sample("2026-12-21T10:00:00Z");
+        let new = sample("2026-12-21T20:00:00+09:00");
+        assert!(old.older_than(&new) && !new.older_than(&old));
+        assert!(!old.older_than(&old));
+        assert!(sample("not a time").older_than(&old));
     }
 
     #[test]

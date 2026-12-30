@@ -7,20 +7,23 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 
 use clap::error::ErrorKind;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::widgets::ListState;
 use serde_json::Value;
 
 use crate::catalog::{Catalog, Operation};
 use crate::cli::{self, Node};
 use crate::error::Failure;
-use crate::schema::{self, Field, Kind};
+use crate::schema::{self, Field};
 
 use super::prompt::{self, Completion, Prompt};
 use super::theme::Theme;
 
 /// What `help` on the command line says.
 const LINE_HELP: &str = "Enter 실행 · Tab 자동 완성 · ↑↓ 이전 명령 · Esc 목록 · Ctrl+C 종료";
+
+/// Typed in a form for an empty value, as in a shell; a row left blank is not sent.
+const EMPTY: &str = "\"\"";
 
 /// Runs one operation; the TUI calls it on a worker thread.
 pub type Executor = Arc<dyn Fn(&str, &Value) -> Result<Value, Failure> + Send + Sync>;
@@ -101,13 +104,10 @@ impl FormState {
     /// The choices a field cycles through with ←/→: unset first unless it is required.
     fn cycle(&self, i: usize) -> Option<Vec<String>> {
         let field = &self.fields[i];
-        let mut options: Vec<String> = if field.kind == Kind::Boolean {
-            vec!["true".into(), "false".into()]
-        } else if !field.choices.is_empty() {
-            field.choices.clone()
-        } else {
+        let mut options = field.options();
+        if options.is_empty() {
             return None;
-        };
+        }
         if !field.required {
             options.insert(0, String::new());
         }
@@ -128,6 +128,7 @@ impl FormState {
                 }
                 continue;
             }
+            let raw = if raw == EMPTY { "" } else { raw };
             let parsed = if field.is_array() {
                 field.parse_list(raw).map(Value::Array)
             } else {
@@ -162,8 +163,30 @@ pub struct ResultState {
 pub struct Running {
     pub op: usize,
     pub args: Value,
+    /// A dry run whose answer is the plan to confirm, not a result.
+    planning: bool,
     receiver: Receiver<Result<Value, Failure>>,
     /// Started from the command line, which keeps the focus while the result shows.
+    from_prompt: bool,
+}
+
+impl Running {
+    pub fn label(&self) -> &'static str {
+        if self.planning {
+            "미리보기 조회 중…"
+        } else {
+            "실행 중…"
+        }
+    }
+}
+
+/// A write waiting for its yes.
+pub struct Confirm {
+    pub op: usize,
+    pub args: Value,
+    /// What the database said it would do; none when the operation has no dry run.
+    pub plan: Option<Value>,
+    pub scroll: u16,
     from_prompt: bool,
 }
 
@@ -182,9 +205,7 @@ pub struct App {
     pub pane: Pane,
     forms: HashMap<usize, FormState>,
     pub result: Option<ResultState>,
-    /// A write waiting for its yes: the operation and the arguments.
-    pub confirm: Option<(usize, Value)>,
-    confirm_from_prompt: bool,
+    pub confirm: Option<Confirm>,
     pub prompt: Prompt,
     pub running: Option<Running>,
     /// A short message in the status bar, and whether it is an error.
@@ -211,7 +232,6 @@ impl App {
             forms: HashMap::new(),
             result: None,
             confirm: None,
-            confirm_from_prompt: false,
             prompt: Prompt::default(),
             running: None,
             status: None,
@@ -593,20 +613,46 @@ impl App {
             self.status = Some(("표시된 항목의 값을 수정해야 합니다.".into(), true));
             return;
         };
-        let write = self.op(index).is_some_and(Operation::is_write);
-        if write {
-            self.confirm = Some((index, args));
-            self.confirm_from_prompt = false;
+        self.request(index, args, false, false);
+    }
+
+    /// Runs an operation. What saves something is confirmed first, unless `yes` was given,
+    /// as in the shell: the database's own plan is shown when the operation has a dry run,
+    /// otherwise the arguments it will send.
+    fn request(&mut self, index: usize, args: Value, from_prompt: bool, yes: bool) {
+        let Some(op) = self.op(index) else {
+            return;
+        };
+        if yes || !cli::keeps(op, &args) {
+            self.start(index, args, from_prompt, false);
+        } else if cli::has_dry_run(op) {
+            self.start(index, args, from_prompt, true);
         } else {
-            self.start(index, args, false);
+            self.confirm = Some(Confirm {
+                op: index,
+                args,
+                plan: None,
+                scroll: 0,
+                from_prompt,
+            });
         }
     }
 
+    /// Only `y` runs the write. Enter does not, since it is the key that asked for it, and
+    /// neither does a key held down since before the question appeared.
     fn on_confirm_key(&mut self, key: KeyEvent) {
+        let Some(Confirm { scroll, .. }) = self.confirm.as_mut() else {
+            return;
+        };
         match key.code {
-            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-                if let Some((index, args)) = self.confirm.take() {
-                    self.start(index, args, self.confirm_from_prompt);
+            KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+            KeyCode::PageUp => *scroll = scroll.saturating_sub(10),
+            KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(10),
+            _ if key.kind == KeyEventKind::Repeat => {}
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                if let Some(confirm) = self.confirm.take() {
+                    self.start(confirm.op, confirm.args, confirm.from_prompt, false);
                 }
             }
             KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc | KeyCode::Char('q') => {
@@ -617,20 +663,27 @@ impl App {
         }
     }
 
-    fn start(&mut self, index: usize, args: Value, from_prompt: bool) {
+    /// Sends the operation from another thread: as it is, or `planning`, as a dry run whose
+    /// answer is the plan to confirm.
+    fn start(&mut self, index: usize, args: Value, from_prompt: bool, planning: bool) {
         let (Some(executor), Some(op)) = (self.executor.clone(), self.op(index)) else {
             self.status = Some(("실행할 수 없습니다: 로그인이 필요합니다.".into(), true));
             return;
         };
         let name = op.name.clone();
         let (sender, receiver) = mpsc::channel();
-        let sent = args.clone();
+        let sent = if planning {
+            cli::dry(&args)
+        } else {
+            args.clone()
+        };
         std::thread::spawn(move || {
             let _ = sender.send(executor(&name, &sent));
         });
         self.running = Some(Running {
             op: index,
             args,
+            planning,
             receiver,
             from_prompt,
         });
@@ -652,6 +705,23 @@ impl App {
             )),
         };
         let running = self.running.take().expect("checked above");
+        let outcome = match outcome {
+            Ok(plan) if running.planning => {
+                self.confirm = Some(Confirm {
+                    op: running.op,
+                    args: running.args,
+                    plan: Some(plan),
+                    scroll: 0,
+                    from_prompt: running.from_prompt,
+                });
+                return;
+            }
+            Err(failure) if !running.planning => Err(match self.op(running.op) {
+                Some(op) => cli::may_be_saved(op, &running.args, failure),
+                None => failure,
+            }),
+            outcome => outcome,
+        };
         self.finish(running.op, running.args, outcome);
         if running.from_prompt {
             self.focus = Focus::Prompt;
@@ -874,11 +944,7 @@ impl App {
                         self.prompt.set(line);
                         self.status = Some((failure.detail, true));
                     }
-                    Ok(args) if op.is_write() && !yes => {
-                        self.confirm = Some((index, args));
-                        self.confirm_from_prompt = true;
-                    }
-                    Ok(args) => self.start(index, args, true),
+                    Ok(args) => self.request(index, args, true, yes),
                 }
             }
             Err(err) => match err.kind() {
@@ -901,7 +967,11 @@ impl App {
                     if let Some(form) = self.selected_op().and_then(|i| self.forms.get_mut(&i)) {
                         for (name, value) in prompt::given_values(&form.fields, &words) {
                             if let Some(i) = form.fields.iter().position(|f| f.name == name) {
-                                form.values[i] = value;
+                                form.values[i] = if value.is_empty() {
+                                    EMPTY.to_string()
+                                } else {
+                                    value
+                                };
                             }
                         }
                         form.collect();

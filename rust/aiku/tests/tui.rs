@@ -1,12 +1,13 @@
 //! The command screen drawn into ratatui's TestBackend. The home screen is kept as a text
 //! snapshot in tests/snapshots (rewrite it with UPDATE_SNAPSHOTS=1).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use aiku::catalog::Catalog;
 use aiku::colors::Depth;
+use aiku::error::Failure;
 use aiku::tui::{view, App, Executor, Theme};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 use serde_json::{json, Value};
@@ -224,14 +225,172 @@ fn a_write_asks_for_confirmation() {
 
 #[test]
 fn a_write_that_cannot_be_undone_says_so_before_it_runs() {
-    let mut app = app(None);
+    let mut app = app(Some(Arc::new(|name, args| {
+        assert_eq!((name, args), ("history.clear", &json!({ "dry_run": true })));
+        Ok(json!({ "count": 42, "dry_run": true }))
+    })));
     assert!(app.open("history.clear"));
     key(&mut app, KeyCode::F(5));
+    settle(&mut app);
     let text = screen(&mut app, 110, 36);
     assert!(text.contains("실행하시겠습니까?"), "{text}");
     assert!(text.contains("실행하면 되돌릴 수 없습니다."), "{text}");
+    assert!(text.contains("count  42"), "{text}");
     key(&mut app, KeyCode::Char('n'));
+    assert!(app.confirm.is_none() && app.running.is_none());
+}
+
+type Calls = Arc<Mutex<Vec<Value>>>;
+
+/// An executor that answers with `answer` and keeps the arguments of every call.
+fn recorder(answer: fn(&Value) -> Result<Value, Failure>) -> (Executor, Calls) {
+    let calls = Calls::default();
+    let kept = calls.clone();
+    let executor: Executor = Arc::new(move |_: &str, args: &Value| {
+        kept.lock().unwrap().push(args.clone());
+        answer(args)
+    });
+    (executor, calls)
+}
+
+const POINTS_ADD: &str = "points add --members 홍길동,김철수 --points -1 --title 지각";
+
+/// What the database answers to `POINTS_ADD`, dry run or not.
+fn points_added(args: &Value) -> Result<Value, Failure> {
+    Ok(json!({
+        "title": args["title"],
+        "members": [
+            { "id": "m-1", "name": "홍길동", "generation": "7기" },
+            { "id": "m-2", "name": "김철수", "generation": "8기" }
+        ],
+        "rows_changed": 3, "tables": ["point_events"],
+        "warnings": ["김철수(8기)은 같은 사유로 이미 감점되었습니다."],
+        "dry_run": args["dry_run"] == json!(true)
+    }))
+}
+
+#[test]
+fn a_write_shows_the_database_plan_and_only_y_runs_it() {
+    let (executor, calls) = recorder(points_added);
+    let mut app = app(Some(executor));
+    app.type_line(POINTS_ADD);
+    settle(&mut app);
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("실행하시겠습니까?"), "{text}");
+    assert!(text.contains("미리보기 (저장되지 않음)"), "{text}");
+    assert!(text.contains("홍길동(7기), 김철수(8기)"), "{text}");
+    assert!(text.contains("변경 행 3개 (point_events)"), "{text}");
+    let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}: {text}"));
+    assert!(at("이미 감점되었습니다") < at("대상 2명"), "{text}");
+
+    // Enter asked for the write, so it does not answer; nor does a key held down.
+    key(&mut app, KeyCode::Enter);
+    app.on_key(KeyEvent::new_with_kind(
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+        KeyEventKind::Repeat,
+    ));
+    assert!(app.confirm.is_some() && app.running.is_none());
+    assert_eq!(calls.lock().unwrap().len(), 1, "only the dry run is sent");
+
+    key(&mut app, KeyCode::Char('y'));
+    settle(&mut app);
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("결과 · points add"), "{text}");
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["dry_run"], json!(true));
+    assert!(calls[1].get("dry_run").is_none(), "{:?}", calls[1]);
+    assert_eq!(calls[0]["members"], calls[1]["members"]);
+}
+
+#[test]
+fn no_question_for_a_line_with_yes_or_dry_run() {
+    let (executor, calls) = recorder(points_added);
+    let mut app = app(Some(executor));
+    for option in ["--yes", "--dry-run"] {
+        app.type_line(&format!("{POINTS_ADD} {option}"));
+        settle(&mut app);
+        assert!(app.confirm.is_none(), "{option}");
+        assert!(app.result.is_some(), "{option}");
+    }
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert!(calls[0].get("dry_run").is_none(), "{:?}", calls[0]);
+    assert_eq!(calls[1]["dry_run"], json!(true));
+}
+
+#[test]
+fn a_refused_dry_run_is_shown_and_nothing_is_asked() {
+    let (executor, calls) = recorder(|_| {
+        let detail = "해당하는 회원이 없습니다.";
+        Err(Failure::new("OPS_NOT_FOUND", detail))
+    });
+    let mut app = app(Some(executor));
+    app.type_line(POINTS_ADD);
+    settle(&mut app);
     assert!(app.confirm.is_none());
+    let text = screen(&mut app, 110, 36);
+    assert!(text.contains("OPS_NOT_FOUND"), "{text}");
+    assert!(text.contains("해당하는 회원이 없습니다."), "{text}");
+    assert_eq!(calls.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_write_without_an_answer_says_that_it_may_be_saved() {
+    let (executor, _) = recorder(|args| match args.get("dry_run") {
+        Some(_) => points_added(args),
+        None => Err(Failure::unanswered("operation timed out")),
+    });
+    let mut app = app(Some(executor));
+    app.type_line(POINTS_ADD);
+    settle(&mut app);
+    key(&mut app, KeyCode::Char('y'));
+    settle(&mut app);
+    let result = app.result.as_ref().unwrap();
+    let failure = result.outcome.as_ref().unwrap_err();
+    assert_eq!(failure.code, "CLI_UNANSWERED");
+    assert!(failure.detail.contains("이미 저장되었을 수 있습니다"));
+}
+
+#[test]
+fn a_long_plan_scrolls_and_its_answer_line_stays() {
+    let (executor, _) = recorder(|_| {
+        let members: Vec<Value> = (1..=40)
+            .map(|n| json!({ "name": format!("회원{n:02}"), "deleted": { "attendance": n } }))
+            .collect();
+        Ok(json!({ "members": members }))
+    });
+    let mut app = app(Some(executor));
+    app.type_line(POINTS_ADD);
+    settle(&mut app);
+    let text = screen(&mut app, 110, 30);
+    assert!(text.contains("대상 40명"), "{text}");
+    assert!(text.contains("회원01  deleted (attendance 1)"), "{text}");
+    assert!(!text.contains("회원40"), "{text}");
+    assert!(text.contains("y  실행   n 취소   ↑↓ 스크롤"), "{text}");
+    for _ in 0..9 {
+        key(&mut app, KeyCode::PageDown);
+    }
+    let text = screen(&mut app, 110, 30);
+    assert!(text.contains("회원40  deleted (attendance 40)"), "{text}");
+    assert!(!text.contains("회원01"), "{text}");
+    assert!(text.contains("y  실행   n 취소   ↑↓ 스크롤"), "{text}");
+    assert!(app.confirm.is_some());
+}
+
+#[test]
+fn two_quotes_in_the_form_are_an_empty_value() {
+    let mut app = app(None);
+    // A line with an option missing opens the form with what it gave.
+    app.type_line("attendance set --member 홍길동 --note \"\"");
+    let note = app.form().unwrap().values.last().unwrap();
+    assert_eq!(note, "\"\"");
+    app.fill("session", "00000000-0000-4000-8000-00000000aaaa");
+    app.fill("status", "late");
+    key(&mut app, KeyCode::F(5));
+    let confirm = app.confirm.as_ref().unwrap();
+    assert_eq!(confirm.args["note"], json!(""));
 }
 
 #[test]

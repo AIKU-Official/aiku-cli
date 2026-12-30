@@ -51,6 +51,26 @@ describe("defineOp", () => {
     ).toThrow(/cannot be destructive/);
   });
 
+  it("refuses an argument it does not have, and says so in its schema", () => {
+    const op = defineOp({
+      ...sample,
+      input: z.object({
+        session: z.string(),
+        dry_run: z.boolean().optional(),
+        rows: z.array(z.object({ number: z.number() })).optional(),
+      }),
+    });
+    expect(op.input.safeParse({ session: "1", dryRun: true }).success).toBe(false);
+    expect(z.toJSONSchema(op.input, { io: "input" })).toMatchObject({
+      additionalProperties: false,
+    });
+    // At the top level only: a row may come back with what an answer gave with it.
+    expect(op.input.parse({ session: "1", rows: [{ number: 1, label: "1회" }] })).toEqual({
+      session: "1",
+      rows: [{ number: 1 }],
+    });
+  });
+
   it("takes uploads only in its own arguments, and only for a write", () => {
     const upload = { arg: "files", many: true, kind: "pdf" } as const;
     expect(() => defineOp({ ...sample, uploads: [upload] })).toThrow(/not in its input/);

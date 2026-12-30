@@ -44,7 +44,11 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
    * (risk "high") always is, and need not say so.
    */
   destructive?: boolean;
-  /** The arguments, checked before anything reaches the database. */
+  /**
+   * The arguments, checked before anything reaches the database. An argument that is not
+   * among them is refused (defineOp makes the object strict), at the top level only: an
+   * upload item or a row of a schedule may carry back what an answer gave with it.
+   */
   input: Input;
   /** The function in the database's ops schema that runs it: ops.<rpc>(actor, args). */
   rpc: string;
@@ -118,6 +122,9 @@ export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Inp
   const words = definition.name.split(".");
   return Object.freeze({
     ...definition,
+    // Dropped in silence, a mistyped `dry_run` would keep the write and a mistyped filter
+    // would widen it.
+    input: definition.input.strict() as unknown as Input,
     destructive: definition.destructive ?? definition.risk === "high",
     toolName: words.join("_"),
     command: Object.freeze(words.map((word) => word.replaceAll("_", "-"))) as unknown as OpCommand,

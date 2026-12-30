@@ -4,16 +4,17 @@
 use std::ffi::OsString;
 use std::io::Write;
 
-use clap::builder::PossibleValuesParser;
+use clap::builder::{PossibleValue, PossibleValuesParser};
 use clap::error::{ContextKind, ErrorKind};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::{Map, Value};
+use unicode_width::UnicodeWidthStr;
 
-use crate::auth::{self, LoggedOut, LoginOptions};
+use crate::auth::{self, LoginOptions};
 use crate::catalog::{self, Catalog, Operation, Policy};
 use crate::error::{code, Failure};
-use crate::render::{self, Seg, Tone};
-use crate::schema::{Field, Kind};
+use crate::render::{self, seg, Tone};
+use crate::schema::{self, Field, Kind};
 use crate::session::Session;
 use crate::{paths, term, tui, upload};
 
@@ -256,6 +257,36 @@ pub fn flag_of(field: &Field) -> String {
     }
 }
 
+/// The parser of a value picked from a list, `null` (or `none`) included where there may
+/// be no value.
+fn options_parser(field: &Field) -> PossibleValuesParser {
+    let values = field.options().into_iter().map(|option| {
+        let nothing = option == schema::NULL;
+        let value = PossibleValue::new(option);
+        if nothing {
+            value.alias("none")
+        } else {
+            value
+        }
+    });
+    PossibleValuesParser::new(values)
+}
+
+/// Whether a word is an option (`--yes`, `--points=1`, `-y`) and not text that starts with
+/// a hyphen (`- 뒤풀이`, `-1점`).
+fn is_option(raw: &str) -> bool {
+    if matches!(raw, "-h" | "-y") {
+        return true;
+    }
+    let Some(rest) = raw.strip_prefix("--") else {
+        return false;
+    };
+    let name = rest.split('=').next().unwrap_or(rest);
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
 fn field_arg(field: &Field, has_required: bool) -> Arg {
     let mut help = field.description.clone().unwrap_or_default();
     if let Some(default) = &field.default {
@@ -290,10 +321,20 @@ fn field_arg(field: &Field, has_required: bool) -> Arg {
         arg = arg
             .num_args(0..=1)
             .default_missing_value("true")
-            .value_name("true|false")
-            .value_parser(PossibleValuesParser::new(["true", "false"]));
+            .value_parser(options_parser(field));
     } else if !field.choices.is_empty() {
-        arg = arg.value_parser(PossibleValuesParser::new(field.choices.clone()));
+        arg = arg.value_parser(options_parser(field));
+    } else if field.kind == Kind::String {
+        // Text may start with a hyphen, but an option in its place means that the value
+        // was left out: it must not become the text, least of all `--yes`.
+        let checker = field.clone();
+        arg = arg.allow_hyphen_values(true);
+        arg = arg.value_parser(move |raw: &str| {
+            if is_option(raw) {
+                return Err("값 대신 옵션이 지정되었습니다".to_string());
+            }
+            checker.parse(raw).map(|_| raw.to_string())
+        });
     } else if field.is_array() {
         let checker = field.clone();
         arg = arg.value_parser(move |raw: &str| checker.parse_list(raw).map(|_| raw.to_string()));
@@ -444,9 +485,10 @@ fn run_inner(args: &[OsString], json: bool) -> Result<i32, Failure> {
     }
 
     let mut matches = build(catalog.as_ref()).try_get_matches_from(args);
-    // A command missing from a cached catalog may be new: ask the gateway once.
-    if let (Err(err), false, Ok(s)) = (&matches, checked, session.as_mut()) {
-        if err.kind() == ErrorKind::InvalidSubcommand {
+    // What a cached catalog refuses may be new (a command, an option, a value it takes):
+    // ask the gateway once.
+    if let (Err(err), true, Ok(s)) = (&matches, needs_catalog && !checked, session.as_mut()) {
+        if may_be_new(err.kind()) {
             if let Ok(loaded) = catalog::load(s, Policy::Revalidate) {
                 catalog = Some(loaded.catalog);
                 matches = build(catalog.as_ref()).try_get_matches_from(args);
@@ -495,6 +537,18 @@ fn run_inner(args: &[OsString], json: bool) -> Result<i32, Failure> {
             Ok(0)
         }
     }
+}
+
+/// Whether a newer catalog could take what this error refuses.
+fn may_be_new(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::InvalidSubcommand
+            | ErrorKind::UnknownArgument
+            | ErrorKind::InvalidValue
+            | ErrorKind::ValueValidation
+            | ErrorKind::MissingRequiredArgument
+    )
 }
 
 struct Globals {
@@ -594,18 +648,10 @@ fn login(matches: &ArgMatches, globals: &Globals) -> Result<i32, Failure> {
 
 fn logout(globals: &Globals) -> Result<i32, Failure> {
     let outcome = auth::logout()?;
-    let (state, text) = match outcome {
-        LoggedOut::NotSignedIn => ("not_signed_in", "로그인되어 있지 않습니다."),
-        LoggedOut::Done => ("signed_out", "로그아웃했습니다."),
-        LoggedOut::DoneOffline => (
-            "signed_out_offline",
-            "로컬 자격 증명을 삭제했습니다. 서버에 연결할 수 없어 토큰 폐기는 확인되지 않았습니다.",
-        ),
-    };
     if globals.json {
-        println!("{}", serde_json::json!({ "status": state }));
+        println!("{}", serde_json::json!({ "status": outcome.state() }));
     } else {
-        println!("{text}");
+        println!("{}", outcome.text());
     }
     Ok(0)
 }
@@ -640,53 +686,63 @@ fn whoami(mut session: Session, globals: &Globals) -> Result<i32, Failure> {
     });
     term::print_lines(&render::render(&value, term::width()));
     if !loaded.checked {
-        term::print_lines(&[vec![Seg {
-            text: "(서버에 연결할 수 없어 저장된 정보를 표시합니다)".into(),
-            tone: Tone::Muted,
-        }]]);
+        term::print_lines(&[vec![seg(
+            "(서버에 연결할 수 없어 저장된 정보를 표시합니다)",
+            Tone::Muted,
+        )]]);
     }
     Ok(0)
 }
 
-/// The lines that show what a write will send.
-pub fn preview_lines(op: &Operation, args: &Value) -> Vec<render::Line> {
+/// A line moved two columns to the right.
+fn indented(mut line: render::Line) -> render::Line {
+    line.insert(0, seg("  ", Tone::Plain));
+    line
+}
+
+/// Text whole, wrapped to the width: the first line `indent` columns in, the rest two more.
+fn hanging(text: &str, indent: usize, width: usize, tone: Tone) -> Vec<render::Line> {
+    render::wrap(text, width.saturating_sub(indent + 2))
+        .into_iter()
+        .enumerate()
+        .map(|(i, piece)| {
+            let columns = if i == 0 { indent } else { indent + 2 };
+            vec![seg(" ".repeat(columns), Tone::Plain), seg(piece, tone)]
+        })
+        .collect()
+}
+
+/// `대상 3명`: the start of a part of the plan.
+fn heading(label: &str, count: String) -> render::Line {
+    vec![
+        seg(format!("  {label} "), Tone::Key),
+        seg(count, Tone::Header),
+    ]
+}
+
+/// The lines every question starts with: the command, whether it can be undone, and what
+/// follows.
+fn head_lines(op: &Operation, follows: &str) -> Vec<render::Line> {
     let mut lines = vec![vec![
-        Seg {
-            text: format!("{} ", catalog::risk_label(&op.risk)),
-            tone: Tone::Title,
-        },
-        Seg {
-            text: format!("aiku {}", op.words()),
-            tone: Tone::Header,
-        },
+        seg(format!("{} ", catalog::risk_label(&op.risk)), Tone::Title),
+        seg(format!("aiku {}", op.words()), Tone::Header),
     ]];
     if op.risk == "high" {
-        lines.push(vec![Seg {
-            text: catalog::HIGH_RISK_NOTE.into(),
-            tone: Tone::Header,
-        }]);
+        lines.push(vec![seg(catalog::HIGH_RISK_NOTE, Tone::Header)]);
     }
-    lines.push(vec![Seg {
-        text: "요청 인자".into(),
-        tone: Tone::Muted,
-    }]);
+    lines.push(vec![seg(follows, Tone::Muted)]);
+    lines
+}
+
+/// The lines that show what a write will send, for an operation without a dry run.
+pub fn preview_lines(op: &Operation, args: &Value, width: usize) -> Vec<render::Line> {
+    let mut lines = head_lines(op, "요청 인자");
     match args.as_object() {
         Some(map) if !map.is_empty() => {
-            for mut line in render::render(args, 100) {
-                line.insert(
-                    0,
-                    Seg {
-                        text: "  ".into(),
-                        tone: Tone::Plain,
-                    },
-                );
-                lines.push(line);
-            }
+            let shown = render::render(args, width.saturating_sub(2));
+            lines.extend(shown.into_iter().map(indented));
         }
-        _ => lines.push(vec![Seg {
-            text: "  (인자 없음)".into(),
-            tone: Tone::Muted,
-        }]),
+        _ => lines.push(vec![seg("  (인자 없음)", Tone::Muted)]),
     }
     lines
 }
@@ -703,53 +759,70 @@ const DRY_RUN: &str = "dry_run";
 
 /// Keys of a dry run's answer shown on their own lines, not in the generic part
 /// (`count` too when the members are listed, which it counts).
-const PLAN_KEYS: [&str; 6] = [
+const PLAN_KEYS: [&str; 7] = [
     "dry_run",
     "batch",
     "members",
     "rows_changed",
     "tables",
     "uploads",
+    "warnings",
 ];
 
+/// What a plan says of a member that is no more than who they are.
+const MEMBER_KEYS: [&str; 7] = [
+    "id",
+    "member_id",
+    "name",
+    "generation",
+    "generation_number",
+    "grade",
+    "department",
+];
+
+/// The widest a plan is written: longer lines are hard to read, however wide the terminal.
+const PLAN_WIDTH: usize = 100;
+
+fn plan_width() -> usize {
+    term::width().min(PLAN_WIDTH)
+}
+
 /// The lines that show a write's plan, as the database answered its dry run: what it
-/// would do, to whom, and how many rows it would change.
-pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
-    let indent = |mut line: render::Line| {
-        line.insert(
-            0,
-            Seg {
-                text: "  ".into(),
-                tone: Tone::Plain,
-            },
-        );
-        line
+/// would do, to whom, how many rows it would change and, next to the question, what it
+/// warns of.
+pub fn plan_lines(op: &Operation, plan: &Value, width: usize) -> Vec<render::Line> {
+    let mut lines = plan_head(op);
+    lines.extend(plan_body(plan, width));
+    lines.extend(plan_warnings(plan, width));
+    lines
+}
+
+pub fn plan_head(op: &Operation) -> Vec<render::Line> {
+    head_lines(op, "미리보기 (저장되지 않음)")
+}
+
+/// The changes that do not fit the society's rules, each whole; no lines when all fit.
+pub fn plan_warnings(plan: &Value, width: usize) -> Vec<render::Line> {
+    let warnings = match plan.get("warnings").and_then(Value::as_array) {
+        Some(warnings) if !warnings.is_empty() => warnings,
+        _ => return Vec::new(),
     };
-    let mut lines = vec![
-        vec![
-            Seg {
-                text: format!("{} ", catalog::risk_label(&op.risk)),
-                tone: Tone::Title,
-            },
-            Seg {
-                text: format!("aiku {}", op.words()),
-                tone: Tone::Header,
-            },
-        ],
-        vec![Seg {
-            text: "미리보기 (저장되지 않음)".into(),
-            tone: Tone::Muted,
-        }],
-    ];
-    if op.risk == "high" {
-        lines.push(vec![Seg {
-            text: catalog::HIGH_RISK_NOTE.into(),
-            tone: Tone::Header,
-        }]);
+    let mut lines = vec![heading(
+        "규칙에 맞지 않는 변경",
+        format!("{}건", warnings.len()),
+    )];
+    for warning in warnings {
+        lines.extend(hanging(&text_of(warning), 4, width, Tone::Plain));
     }
+    lines
+}
+
+/// Everything the plan holds but its warnings.
+pub fn plan_body(plan: &Value, width: usize) -> Vec<render::Line> {
+    let inner = width.saturating_sub(2);
     let Some(map) = plan.as_object() else {
-        lines.extend(render::render(plan, 100).into_iter().map(indent));
-        return lines;
+        let shown = render::render(plan, inner);
+        return shown.into_iter().map(indented).collect();
     };
     let members = map.get("members").and_then(Value::as_array);
     let rest: Map<String, Value> = map
@@ -758,54 +831,23 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
         .filter(|(key, _)| !(members.is_some() && key.as_str() == "count"))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
+    let mut lines = Vec::new();
     if !rest.is_empty() {
-        lines.extend(
-            render::render(&Value::Object(rest), 100)
-                .into_iter()
-                .map(indent),
-        );
+        let shown = render::render(&Value::Object(rest), inner);
+        lines.extend(shown.into_iter().map(indented));
     }
     if let Some(members) = members {
-        let names: Vec<String> = members.iter().map(member_label).collect();
-        lines.push(vec![
-            Seg {
-                text: "  대상 ".into(),
-                tone: Tone::Key,
-            },
-            Seg {
-                text: format!("{}명", names.len()),
-                tone: Tone::Header,
-            },
-        ]);
-        for chunk in names.chunks(6) {
-            lines.push(vec![Seg {
-                text: format!("    {}", chunk.join(", ")),
-                tone: Tone::Plain,
-            }]);
-        }
+        lines.push(heading("대상", format!("{}명", members.len())));
+        lines.extend(member_lines(members, width));
     }
     if let Some(uploads) = map.get("uploads").and_then(Value::as_array) {
-        lines.push(vec![
-            Seg {
-                text: "  업로드 파일 ".into(),
-                tone: Tone::Key,
-            },
-            Seg {
-                text: format!("{}개", uploads.len()),
-                tone: Tone::Header,
-            },
-        ]);
+        lines.push(heading("업로드 파일", format!("{}개", uploads.len())));
         for entry in uploads {
             let name = entry.get("name").and_then(Value::as_str).unwrap_or("?");
-            let mut line = vec![Seg {
-                text: format!("    {name}"),
-                tone: Tone::Plain,
-            }];
+            let mut line = vec![seg(format!("    {name}"), Tone::Plain)];
             if let Some(bytes) = entry.get("bytes").and_then(Value::as_u64) {
-                line.push(Seg {
-                    text: format!("  {}", upload::size_label(bytes)),
-                    tone: Tone::Muted,
-                });
+                let size = upload::size_label(bytes);
+                line.push(seg(format!("  {size}"), Tone::Muted));
             }
             lines.push(line);
         }
@@ -816,33 +858,81 @@ pub fn plan_lines(op: &Operation, plan: &Value) -> Vec<render::Line> {
             .and_then(Value::as_array)
             .map(|t| t.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
-        let mut line = vec![
-            Seg {
-                text: "  변경 행 ".into(),
-                tone: Tone::Key,
-            },
-            Seg {
-                text: format!("{rows}개"),
-                tone: Tone::Header,
-            },
-        ];
-        if !tables.is_empty() {
-            line.push(Seg {
-                text: format!(" ({})", tables.join(", ")),
-                tone: Tone::Muted,
-            });
+        let tables = tables.join(", ");
+        let mut line = heading("변경 행", format!("{rows}개"));
+        let used = render::plain(&line).width();
+        if tables.is_empty() {
+            lines.push(line);
+        } else if used + tables.width() + 3 <= width {
+            line.push(seg(format!(" ({tables})"), Tone::Muted));
+            lines.push(line);
+        } else {
+            lines.push(line);
+            lines.extend(hanging(&tables, 4, width, Tone::Muted));
         }
-        lines.push(line);
     }
     lines
 }
 
-/// A member as `이름(8기)`, or the value as text when it is no member object.
-fn member_label(member: &Value) -> String {
-    render::person_label(member).unwrap_or_else(|| match member {
+/// The members a plan reaches: their names one after another, or a line for each when the
+/// plan says more of them, such as what is deleted with a member.
+fn member_lines(members: &[Value], width: usize) -> Vec<render::Line> {
+    let details: Vec<String> = members.iter().map(member_detail).collect();
+    if details.iter().all(String::is_empty) {
+        let names: Vec<String> = members.iter().map(member_label).collect();
+        return hanging(&names.join(", "), 4, width, Tone::Plain);
+    }
+    let mut lines = Vec::new();
+    for (member, detail) in members.iter().zip(&details) {
+        let text = format!("{}  {detail}", member_label(member));
+        lines.extend(hanging(text.trim_end(), 4, width, Tone::Plain));
+    }
+    lines
+}
+
+/// What a plan says of a member besides who they are, on one line; empty when nothing.
+fn member_detail(member: &Value) -> String {
+    let Some(map) = member.as_object() else {
+        return String::new();
+    };
+    let rest: Map<String, Value> = map
+        .iter()
+        .filter(|(key, _)| !MEMBER_KEYS.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    said(&Value::Object(rest))
+        .map(|value| render::compact(&value))
+        .unwrap_or_default()
+}
+
+/// A value without what says nothing in it: nulls, `false`, zeros and what is empty.
+fn said(value: &Value) -> Option<Value> {
+    match value {
+        Value::Null | Value::Bool(false) => None,
+        Value::Number(number) if number.as_f64() == Some(0.0) => None,
+        Value::String(text) if text.is_empty() => None,
+        Value::Array(items) if items.is_empty() => None,
+        Value::Object(map) => {
+            let kept: Map<String, Value> = map
+                .iter()
+                .filter_map(|(key, value)| said(value).map(|value| (key.clone(), value)))
+                .collect();
+            (!kept.is_empty()).then_some(Value::Object(kept))
+        }
+        other => Some(other.clone()),
+    }
+}
+
+fn text_of(value: &Value) -> String {
+    match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
-    })
+    }
+}
+
+/// A member as `이름(8기)`, or the value as text when it is no member object.
+fn member_label(member: &Value) -> String {
+    render::person_label(member).unwrap_or_else(|| text_of(member))
 }
 
 /// The line after a write that was kept: how to take it back.
@@ -877,26 +967,49 @@ fn run_operation(
     globals: &Globals,
 ) -> Result<i32, Failure> {
     let files = upload::prepare(op, &mut args)?;
-    let explicit_dry_run = args.get(DRY_RUN) == Some(&Value::Bool(true));
-    if !files.is_empty() && !explicit_dry_run {
+    if !files.is_empty() && !is_dry_run(&args) {
         return run_with_uploads(session, op, args, &files, globals);
     }
-    if op.is_write() && !globals.yes && !explicit_dry_run {
+    if keeps(op, &args) && !globals.yes {
         if has_dry_run(op) {
             let plan = session.call(&op.name, &dry(&args))?;
-            term::eprint_lines(&plan_lines(op, &plan));
+            term::eprint_lines(&plan_lines(op, &plan, plan_width()));
         } else {
-            term::eprint_lines(&preview_lines(op, &args));
+            term::eprint_lines(&preview_lines(op, &args, plan_width()));
         }
         refuse_without_yes()?;
     }
-    let result = session.call(&op.name, &args)?;
+    let result = session
+        .call(&op.name, &args)
+        .map_err(|failure| may_be_saved(op, &args, failure))?;
     print_result(&result, globals);
     Ok(0)
 }
 
+fn is_dry_run(args: &Value) -> bool {
+    args.get(DRY_RUN) == Some(&Value::Bool(true))
+}
+
+/// Whether running the operation with these arguments saves something: a write, unless
+/// they ask for a dry run. That is what needs a yes.
+pub fn keeps(op: &Operation, args: &Value) -> bool {
+    op.is_write() && !is_dry_run(args)
+}
+
+const MAY_BE_SAVED: &str = "변경이 이미 저장되었을 수 있습니다. 다시 실행하기 전에 \
+     조회 명령 또는 `aiku history list`로 저장 여부를 확인하세요.";
+
+/// The failure of a run. A write that got no answer may have been saved, and running it
+/// again would save it twice, so the failure says to look first.
+pub fn may_be_saved(op: &Operation, args: &Value, mut failure: Failure) -> Failure {
+    if failure.code == code::UNANSWERED && keeps(op, args) {
+        failure.detail = format!("{} {MAY_BE_SAVED}", failure.detail);
+    }
+    failure
+}
+
 /// The arguments with `dry_run: true`.
-fn dry(args: &Value) -> Value {
+pub fn dry(args: &Value) -> Value {
     let mut preview = args.clone();
     if let Some(map) = preview.as_object_mut() {
         map.insert(DRY_RUN.into(), Value::Bool(true));
@@ -923,7 +1036,7 @@ fn run_with_uploads(
     let mut plan = session.call(&op.name, &preview)?;
     if !globals.yes {
         let answered = std::time::Instant::now();
-        term::eprint_lines(&plan_lines(op, &plan));
+        term::eprint_lines(&plan_lines(op, &plan, plan_width()));
         refuse_without_yes()?;
         // The URLs last a few minutes; after a long wait at the question, ask again.
         let life = upload::expires_in(&plan).unwrap_or(600);
@@ -933,7 +1046,9 @@ fn run_with_uploads(
     }
     let targets = upload::targets(files, &plan)?;
     upload::put_all(files, &targets)?;
-    let result = session.call(&op.name, &upload::with_paths(&args, files, &targets))?;
+    let result = session
+        .call(&op.name, &upload::with_paths(&args, files, &targets))
+        .map_err(|failure| may_be_saved(op, &args, failure))?;
     print_result(&result, globals);
     Ok(0)
 }
@@ -950,10 +1065,7 @@ fn print_result(result: &Value, globals: &Globals) {
     } else {
         term::print_lines(&render::render(&result, term::width()));
         if let Some(hint) = undo_hint(&result) {
-            term::print_lines(&[vec![Seg {
-                text: hint,
-                tone: Tone::Muted,
-            }]]);
+            term::print_lines(&[vec![seg(hint, Tone::Muted)]]);
         }
     }
 }
@@ -1013,6 +1125,12 @@ mod tests {
                         ] },
                         "points": { "type": "number", "multipleOf": 0.5 },
                         "title": { "type": "string" },
+                        "numbers": { "anyOf": [
+                            { "type": "array", "items": { "type": "integer" }, "minItems": 1 },
+                            { "type": "string", "minLength": 1 }
+                        ] },
+                        "rank": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                        "overnight": { "type": ["boolean", "null"] },
                         "dry_run": { "type": "boolean" }
                     }, "required": ["title"] }
                 },
@@ -1159,6 +1277,121 @@ mod tests {
         );
     }
 
+    /// The arguments of `aiku attendance mark` with a title and these flags.
+    fn mark(flags: &[&str]) -> Value {
+        let catalog = catalog();
+        let mut words = vec!["aiku", "attendance", "mark", "--title", "지각"];
+        words.extend(flags);
+        let matches = parse(&words).unwrap();
+        let (_, leaf) = command_path(&matches);
+        args_from(leaf, &catalog.operations[2]).unwrap()
+    }
+
+    #[test]
+    fn a_value_that_may_be_null_takes_null_or_none() {
+        for typed in ["null", "none"] {
+            assert_eq!(
+                mark(&["--rank", typed, "--overnight", typed]),
+                json!({ "title": "지각", "rank": null, "overnight": null })
+            );
+        }
+        assert_eq!(
+            mark(&["--rank", "2", "--overnight"]),
+            json!({ "title": "지각", "rank": 2, "overnight": true })
+        );
+        let err = parse(&["aiku", "attendance", "mark", "--rank", "x"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::ValueValidation);
+    }
+
+    #[test]
+    fn numbers_are_text_or_a_json_array() {
+        assert_eq!(mark(&["--numbers", "3-4"])["numbers"], json!("3-4"));
+        assert_eq!(mark(&["--numbers", "[3, 4]"])["numbers"], json!([3, 4]));
+        let err = parse(&["aiku", "attendance", "mark", "--numbers", "[3,"]).unwrap_err();
+        assert!(usage_failure(&err).detail.contains("JSON"));
+    }
+
+    #[test]
+    fn text_may_start_with_a_hyphen_but_is_never_an_option() {
+        let catalog = catalog();
+        for typed in ["- 뒤풀이", "-1점", "-- 공지", "---"] {
+            let matches = parse(&["aiku", "attendance", "mark", "--title", typed]).unwrap();
+            let (_, leaf) = command_path(&matches);
+            let args = args_from(leaf, &catalog.operations[2]).unwrap();
+            assert_eq!(args, json!({ "title": typed }));
+        }
+        // A value left out must not swallow the option after it, nor one mistyped.
+        for next in ["--yes", "-y", "--points=1", "--dryrun", "--help"] {
+            let err = parse(&["aiku", "attendance", "mark", "--title", next]).unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::ValueValidation, "{next}");
+            let detail = usage_failure(&err).detail;
+            assert!(detail.contains("값 대신 옵션"), "{detail}");
+        }
+    }
+
+    #[test]
+    fn a_write_without_an_answer_says_it_may_be_saved() {
+        let catalog = catalog();
+        let (read, write) = (&catalog.operations[0], &catalog.operations[2]);
+        let unanswered = || Failure::unanswered("operation timed out");
+        let real = json!({ "title": "지각" });
+        let failure = may_be_saved(write, &real, unanswered());
+        assert_eq!(failure.code, code::UNANSWERED);
+        assert!(failure.detail.contains("이미 저장되었을 수 있습니다"));
+        // Nothing is saved by a read, by a dry run or without a connection.
+        assert!(keeps(write, &real) && !keeps(write, &dry(&real)) && !keeps(read, &real));
+        assert_eq!(may_be_saved(read, &real, unanswered()), unanswered());
+        assert_eq!(may_be_saved(write, &dry(&real), unanswered()), unanswered());
+        let offline = Failure::network("refused");
+        assert_eq!(may_be_saved(write, &real, offline.clone()), offline);
+    }
+
+    /// The plan of `aiku attendance mark` as text.
+    fn plan_text(plan: &Value, width: usize) -> String {
+        let catalog = catalog();
+        let lines = plan_lines(&catalog.operations[2], plan, width);
+        let lines: Vec<String> = lines.iter().map(render::plain).collect();
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_plan_says_what_goes_with_each_member() {
+        let plan = json!({
+            "members": [
+                {
+                    "id": "m-1", "name": "홍길동", "generation": "8기",
+                    "deleted": { "account": false, "attendance": 24, "access": 0 },
+                    "kept_as_name": { "talks": 3, "news": null }
+                },
+                { "id": "m-2", "name": "김철수", "generation": "8기", "deleted": { "access": 0 } }
+            ]
+        });
+        let text = plan_text(&plan, 100);
+        assert!(text.contains("대상 2명"), "{text}");
+        let line = "    홍길동(8기)  deleted (attendance 24), kept_as_name (talks 3)";
+        assert!(text.contains(line), "{text}");
+        assert!(text.ends_with("    김철수(8기)"), "{text}");
+        assert!(!text.contains("account") && !text.contains("m-1"), "{text}");
+    }
+
+    #[test]
+    fn a_plan_ends_with_its_warnings_whole() {
+        let long = "김철수(9기)의 등급은 시니어이지만 해당 기수의 등급은 주니어입니다.";
+        let plan = json!({
+            "members": [{ "id": "m-1", "name": "김철수", "generation": "9기" }],
+            "rows_changed": 1, "tables": ["members"],
+            "warnings": ["첫 번째 경고입니다.", long]
+        });
+        let text = plan_text(&plan, 60);
+        let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}: {text}"));
+        assert!(at("변경 행 1개 (members)") < at("규칙에 맞지 않는 변경 2건"));
+        assert!(text.contains("    첫 번째 경고입니다."), "{text}");
+        let words: Vec<&str> = text.split_whitespace().collect();
+        assert!(words.join(" ").ends_with(long), "nothing is cut: {text}");
+        assert!(text.lines().all(|line| line.width() <= 60), "{text}");
+        assert!(!text.contains("warnings"), "{text}");
+    }
+
     #[test]
     fn a_plan_shows_its_members_and_rows() {
         let catalog = catalog();
@@ -1170,7 +1403,7 @@ mod tests {
             ],
             "rows_changed": 3, "tables": ["point_event_members", "point_events"]
         });
-        let text: Vec<String> = plan_lines(&catalog.operations[2], &plan)
+        let text: Vec<String> = plan_lines(&catalog.operations[2], &plan, 100)
             .iter()
             .map(render::plain)
             .collect();
@@ -1188,7 +1421,7 @@ mod tests {
         assert!(!text.contains("dry_run"), "{text}");
 
         // Anything else is rendered as it is.
-        let other: Vec<String> = plan_lines(&catalog.operations[2], &json!(["a"]))
+        let other: Vec<String> = plan_lines(&catalog.operations[2], &json!(["a"]), 100)
             .iter()
             .map(render::plain)
             .collect();

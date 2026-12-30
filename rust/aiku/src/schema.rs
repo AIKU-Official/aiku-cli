@@ -32,7 +32,15 @@ pub struct Field {
     pub default: Option<Value>,
     /// Whether `null` is allowed (a `null` branch of `anyOf`, or `"type": [.., "null"]`).
     pub nullable: bool,
+    /// Text for which the operation also takes an array (`"3-4"` or `[3, 4]`), which may be
+    /// typed as JSON.
+    pub or_array: bool,
 }
+
+/// Typed for a value that may be `null`: there is none. `none` says the same, as it does
+/// for a file.
+pub const NULL: &str = "null";
+const NULL_WORDS: [&str; 2] = [NULL, "none"];
 
 /// The fields of an object schema, in the schema's order.
 pub fn fields(input: &Value) -> Vec<Field> {
@@ -158,6 +166,7 @@ fn field(name: &str, schema: &Value, required: bool) -> Field {
     // zod writes Number.MAX_SAFE_INTEGER as the bound of .int(); that is no real limit.
     let bound = |v: Option<f64>| v.filter(|b| b.abs() < 9.0e15);
     let kind = kind_of(schema);
+    let or_array = kind == Kind::String && takes_array(schema);
     // An integer above 0 is an integer of at least 1.
     let step = if kind == Kind::Integer { 1.0 } else { 0.0 };
     let minimum = get_f64("minimum").or(get_f64("exclusiveMinimum").map(|m| m + step));
@@ -183,7 +192,18 @@ fn field(name: &str, schema: &Value, required: bool) -> Field {
             .or_else(|| inner.get("default"))
             .cloned(),
         nullable: allows_null(schema),
+        or_array,
     }
+}
+
+/// Whether one of the schema's branches is an array.
+fn takes_array(schema: &Value) -> bool {
+    ["anyOf", "oneOf"].iter().any(|key| {
+        schema
+            .get(*key)
+            .and_then(Value::as_array)
+            .is_some_and(|branches| branches.iter().any(|b| type_name(b) == Some("array")))
+    })
 }
 
 fn allows_null(schema: &Value) -> bool {
@@ -220,24 +240,46 @@ impl Field {
         }
     }
 
+    /// Whether `null` or `none` typed for it is no value. For text without choices they are
+    /// words like any other, and a file has its own (`upload::CLEAR`).
+    pub fn takes_null(&self) -> bool {
+        let text = self.kind == Kind::String && self.choices.is_empty();
+        self.nullable && !text && !self.is_array() && !self.is_file()
+    }
+
+    /// The values it is chosen from, with `null` where it may have none; empty when it is
+    /// typed freely.
+    pub fn options(&self) -> Vec<String> {
+        let mut options = if self.kind == Kind::Boolean {
+            vec!["true".to_string(), "false".to_string()]
+        } else {
+            self.choices.clone()
+        };
+        if !options.is_empty() && self.takes_null() {
+            options.push(NULL.to_string());
+        }
+        options
+    }
+
     /// A short lowercase English name for the type, shown in help and in the form.
     pub fn type_label(&self) -> String {
-        if !self.choices.is_empty() {
-            return "choice".into();
+        let label = if self.choices.is_empty() {
+            label_of(&self.kind, self.format.as_deref())
+        } else {
+            "choice".to_string()
+        };
+        if self.takes_null() {
+            format!("{label}|{NULL}")
+        } else {
+            label
         }
-        label_of(&self.kind, self.format.as_deref())
     }
 
     /// Reads what was typed for an array: a JSON array, or items split by commas
     /// ("홍길동, 김철수"), each read as the array's item. Empty pieces are dropped.
     pub fn parse_list(&self, raw: &str) -> Result<Vec<Value>, String> {
-        let raw = raw.trim();
-        if raw.starts_with('[') {
-            return match serde_json::from_str(raw) {
-                Ok(Value::Array(items)) => Ok(items),
-                Ok(_) => Err("JSON 배열이어야 합니다".to_string()),
-                Err(err) => Err(format!("JSON 형식이 유효하지 않습니다: {err}")),
-            };
+        if let Some(items) = json_array(raw) {
+            return items;
         }
         raw.split(',')
             .map(str::trim)
@@ -252,6 +294,15 @@ impl Field {
             Kind::Array(item) => item.as_ref(),
             kind => kind,
         };
+        let typed = raw.trim();
+        if self.takes_null() && NULL_WORDS.contains(&typed) {
+            return Ok(Value::Null);
+        }
+        if self.or_array {
+            if let Some(items) = json_array(raw) {
+                return items.map(Value::Array);
+            }
+        }
         if !self.choices.is_empty() && !self.choices.iter().any(|c| c == raw) {
             return Err(format!(
                 "다음 중 하나여야 합니다: {}",
@@ -273,6 +324,19 @@ impl Field {
         }
         Ok(value)
     }
+}
+
+/// What was typed as a JSON array (`[3, 4]`), or none when it does not start as one.
+fn json_array(raw: &str) -> Option<Result<Vec<Value>, String>> {
+    let raw = raw.trim();
+    if !raw.starts_with('[') {
+        return None;
+    }
+    Some(match serde_json::from_str(raw) {
+        Ok(Value::Array(items)) => Ok(items),
+        Ok(_) => Err("JSON 배열이어야 합니다".to_string()),
+        Err(err) => Err(format!("JSON 형식이 유효하지 않습니다: {err}")),
+    })
 }
 
 fn label_of(kind: &Kind, format: Option<&str>) -> String {
@@ -446,6 +510,46 @@ mod tests {
         let fields = fields(&input);
         assert_eq!(fields[0].kind, Kind::String);
         assert_eq!(fields[0].parse("3-4").unwrap(), json!("3-4"));
+        // The array it also takes, typed as JSON.
+        assert_eq!(fields[0].parse("[3, 4]"), Ok(json!([3, 4])));
+        assert!(fields[0].parse("[3, 4").unwrap_err().contains("JSON"));
+    }
+
+    #[test]
+    fn plain_text_that_starts_with_a_bracket_stays_text() {
+        let fields = fields(&schema());
+        assert!(!fields[0].or_array && !fields[7].or_array);
+        assert_eq!(fields[0].parse("[공지] 안내"), Ok(json!("[공지] 안내")));
+    }
+
+    #[test]
+    fn a_value_that_may_be_null_takes_null_or_none() {
+        let input = json!({
+            "type": "object",
+            "properties": {
+                "award_rank": { "anyOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 3 },
+                    { "type": "null" }
+                ] },
+                "overnight": { "type": ["boolean", "null"] },
+                "count": { "type": "integer" }
+            }
+        });
+        let fields = fields(&input);
+        for typed in ["null", "none", " none "] {
+            assert_eq!(fields[0].parse(typed), Ok(Value::Null));
+            assert_eq!(fields[1].parse(typed), Ok(Value::Null));
+        }
+        assert_eq!(fields[0].parse("2"), Ok(json!(2)));
+        assert_eq!(fields[0].type_label(), "integer|null");
+        assert_eq!(fields[1].parse("false"), Ok(json!(false)));
+        assert_eq!(fields[1].options(), ["true", "false", "null"]);
+        assert_eq!(fields[2].parse("null"), Err("정수여야 합니다".into()));
+        assert!(fields[2].options().is_empty());
+        // Text may say "none"; it is emptied with an empty value instead.
+        let text = self::fields(&schema());
+        assert!(text[7].nullable && !text[7].takes_null());
+        assert_eq!(text[7].parse("none"), Ok(json!("none")));
     }
 
     #[test]
