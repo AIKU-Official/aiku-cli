@@ -18,7 +18,7 @@ export const recruitmentOps = [
   defineOp({
     name: "recruitments.list",
     summary:
-      "전체 리크루팅 회차를 최신순으로 조회합니다. 현재 기수와 차기 기수의 회장, 부회장, 기술학술부장, 그리고 access.set으로 recruiting을 배정받은 회원이 이용할 수 있습니다.",
+      "전체 리크루팅 회차를 최신순으로 조회합니다. 리크루팅, 기학부장, 회장단, 루트 권한을 가진 회원이 이용할 수 있습니다.",
     capability: "recruiting:read",
     risk: "read",
     input: z.object({}),

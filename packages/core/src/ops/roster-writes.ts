@@ -49,7 +49,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.update",
     summary:
-      "선택한 회원의 등급, 학과, 이름, 가입 기수를 일괄 변경하고 회원별 변경 전후 값을 반환합니다. 변경할 값은 set_으로 시작하는 인자로 지정합니다.",
+      "선택한 회원의 등급, 학과, 이름, 가입 기수를 일괄 변경하고 회원별 변경 전후 값을 반환합니다. 변경할 값은 set_으로 시작하는 인자로 지정합니다. 등급이 OB로 변경되면 권한이 외부로, OB에서 다른 등급으로 변경되면 일반으로 변경됩니다(access.set으로 조정).",
     capability: "members:write",
     risk: "low",
     input: z.object({
@@ -93,7 +93,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "members.remove",
     summary:
-      "탈회한 회원을 명단에서 삭제합니다. 이름 또는 id로만 지정할 수 있으며 조건으로는 선택할 수 없습니다. 계정, 프로필, 직책, 별도로 배정된 권한, 출결, 활동 점수, 캘린더 구독 주소가 함께 삭제되고 프로젝트, 발표, AIKUTHON 기록에는 이름만 남습니다. 먼저 dry_run으로 함께 삭제되는 항목을 제시해야 합니다.",
+      "탈회한 회원을 명단에서 삭제합니다. 이름 또는 id로만 지정할 수 있으며 조건으로는 선택할 수 없습니다. 계정, 프로필, 직책, 권한, 출결, 활동 점수, 캘린더 구독 주소가 함께 삭제되고 프로젝트, 발표, AIKUTHON 기록에는 이름만 남습니다. 먼저 dry_run으로 함께 삭제되는 항목을 제시해야 합니다.",
     capability: "members:write",
     risk: "low",
     destructive: true,
@@ -110,7 +110,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.list",
     summary:
-      "한 기수의 조직도(회장, 부회장, 각 부서장과 부원)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수도 지정할 수 있으며, starts_on은 해당 기수 임원의 권한이 시작되는 날입니다.",
+      "한 기수의 조직도(회장, 부회장, 각 부서장과 부원)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수도 지정할 수 있으며, starts_on은 해당 기수에 배정된 권한이 시작되는 날입니다. 권한은 직책이 아니라 access.list로 조회합니다.",
     capability: "positions:read",
     risk: "read",
     input: z.object({ generation: positionGeneration }),
@@ -121,7 +121,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.set",
     summary:
-      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 부원은 여러 명이므로 기존 부원을 유지합니다. 권한이 따르는 직책은 회장, 부회장, 기술학술부장입니다. 리크루팅 회차가 등록된 차기 기수의 직책도 미리 지정할 수 있으며, 그 회장, 부회장, 기술학술부장은 리크루팅 권한을 갖고 권한 전환일(generations.handover)부터 직책에 따른 권한을 갖습니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
+      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 부원은 여러 명이므로 기존 부원을 유지합니다. 직책 자체에는 권한이 없으며, 회장과 부회장을 지정하면 회장단 권한이, 기술학술부장을 지정하면 기학부장 권한이 해당 기수에 함께 배정되고(access) 해제된 담당자의 해당 권한은 회수됩니다. 배정된 권한은 access.set으로 변경할 수 있습니다. 리크루팅 회차가 등록된 차기 기수의 직책도 미리 지정할 수 있으며, 함께 배정된 권한은 권한 전환일(generations.handover)부터 적용되고 그 전에는 리크루팅 권한이 적용됩니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({
@@ -151,7 +151,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.remove",
     summary:
-      "회원의 한 기수 직책을 해제합니다. title을 생략하면 해당 기수의 모든 직책을 해제합니다.",
+      "회원의 한 기수 직책을 해제합니다. title을 생략하면 해당 기수의 모든 직책을 해제합니다. 직책과 함께 배정된 권한도 회수되며, access.set으로 배정한 다른 권한은 유지됩니다.",
     capability: "positions:write",
     risk: "low",
     destructive: true,
@@ -168,7 +168,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "generations.add",
     summary:
-      "새 기수를 생성합니다. 최신 기수가 되면 두 기수 이상 앞선 회원은 OB로 전환됩니다. 임원의 권한은 생성 시점이 아니라 권한 전환일(generations.handover)에 전환되므로 미리 생성할 수 있습니다. 먼저 dry_run으로 OB 전환 대상을 제시해야 합니다.",
+      "새 기수를 생성합니다. 최신 기수가 되면 두 기수 이상 앞선 회원은 OB로 전환되고 권한은 외부로 변경됩니다. 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(generations.handover)에 전환되므로 미리 생성할 수 있습니다. 전환일이 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 OB 전환 대상과 권한이 종료되는 회원을 제시해야 합니다.",
     capability: "generations:write",
     risk: "low",
     input: z.object({
@@ -182,7 +182,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "generations.handover",
     summary:
-      "차기 기수의 권한 전환일을 지정합니다. 이 날짜부터 차기 기수 임원이 직책에 따른 권한을 갖고, 현재 기수 임원과 별도로 배정된 권한은 종료됩니다. 지정하지 않으면 차기 기수의 첫 시즌 시작일입니다. 오늘 또는 지난 날짜를 지정하면 즉시 전환되므로 먼저 dry_run으로 결과(in_office, your_access)를 제시해야 합니다. 지정된 날짜는 positions.list의 starts_on으로 조회합니다.",
+      "차기 기수의 권한 전환일을 지정합니다. 이 날짜부터 차기 기수에 배정된 권한이 적용되고, 현재 기수에 배정된 기학부장, 회장단, 리크루팅 권한은 종료됩니다. 지정하지 않으면 차기 기수의 첫 시즌 시작일입니다. 오늘 또는 지난 날짜를 지정하면 즉시 전환되므로 먼저 dry_run으로 결과(in_office, your_access)를 제시해야 합니다. 지정된 날짜는 positions.list의 starts_on으로 조회합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({

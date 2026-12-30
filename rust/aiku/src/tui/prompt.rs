@@ -479,7 +479,7 @@ mod tests {
 
     fn catalog() -> Catalog {
         Catalog::parse(json!({
-            "actor": { "id": "m-1", "name": "홍길동", "generation": "7기", "level": "member" },
+            "actor": { "id": "m-1", "name": "홍길동", "generation": "7기", "level": "general" },
             "operations": [
                 {
                     "name": "seasons.resolve", "command": ["seasons", "resolve"],

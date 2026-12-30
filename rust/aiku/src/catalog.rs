@@ -262,14 +262,16 @@ fn store(
     })
 }
 
-/// The Korean names of the five access levels.
+/// The Korean names of the six access levels. "member" is what a gateway from
+/// before them says for "general".
 pub fn level_label(level: &str) -> &str {
     match level {
         "root" => "루트",
         "president" => "회장단",
-        "tech" => "기술학술부장",
+        "tech" => "기학부장",
         "recruiting" => "리크루팅",
-        "member" => "일반 학회원",
+        "general" | "member" => "일반",
+        "external" => "외부",
         other => other,
     }
 }
@@ -295,7 +297,7 @@ mod tests {
     #[test]
     fn drops_operations_whose_words_cannot_be_a_command() {
         let catalog = Catalog::parse(json!({
-            "actor": { "id": "m", "name": "n", "level": "member" },
+            "actor": { "id": "m", "name": "n", "level": "general" },
             "operations": [
                 { "name": "a.b", "command": ["a", "b"], "summary": "s", "risk": "read" },
                 { "name": "a", "command": ["a"], "summary": "s", "risk": "read" },

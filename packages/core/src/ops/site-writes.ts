@@ -296,7 +296,7 @@ export const siteWriteOps = [
   defineOp({
     name: "recruitments.remove",
     summary:
-      "리크루팅 회차를 삭제합니다. 홈과 Contact의 안내와 지정된 차기 기수의 직책도 함께 제거됩니다. 차기 직책이 지정된 회차는 회장단만 삭제할 수 있습니다.",
+      "리크루팅 회차를 삭제합니다. 홈과 Contact의 안내, 지정된 차기 기수의 직책과 차기 기수에 배정된 권한도 함께 제거됩니다. 차기 직책이 지정된 회차는 회장단 이상의 권한이 있어야 삭제할 수 있습니다.",
     capability: "recruitments:write",
     risk: "low",
     destructive: true,

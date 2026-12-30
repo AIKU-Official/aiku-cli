@@ -15,7 +15,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      access_json: { Args: never; Returns: Json }
+      access_json: { Args: { p_all: boolean; p_level: string }; Returns: Json }
       access_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       access_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       actor_allowed: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -101,6 +101,10 @@ export type Database = {
       file_extension: { Args: { p_name: string }; Returns: string }
       find_run: { Args: { p_kind: string; p_season: string }; Returns: string }
       finish_write: { Args: { p_args: Json; p_result: Json }; Returns: Json }
+      follow_position: {
+        Args: { p_generation: number; p_member: string; p_title: string }
+        Returns: undefined
+      }
       generation_positions: { Args: { p_generation: string }; Returns: Json }
       generations_add: {
         Args: { p_actor: string; p_args: Json }
@@ -476,6 +480,7 @@ export type Database = {
       talks_move: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      title_level: { Args: { p_title: string }; Returns: string }
       today: { Args: never; Returns: string }
       todo_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       upcoming_round: {

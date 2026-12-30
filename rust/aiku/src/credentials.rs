@@ -96,7 +96,7 @@ mod tests {
             member: StoredMember {
                 id: "m-1".into(),
                 name: "홍길동".into(),
-                level: "member".into(),
+                level: "general".into(),
             },
         }
     }
