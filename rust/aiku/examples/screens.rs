@@ -463,7 +463,7 @@ fn tui(dir: &str) {
     let mut catalog = cached["catalog"].clone();
     catalog["actor"] = json!({
         "id": "00000000-0000-4000-8000-000000000001", "name": "홍길동", "generation": "7기",
-        "level": "president", "grade": "senior", "gradeLabel": "시니어", "positions": ["회장"]
+        "level": "presidency", "grade": "senior", "gradeLabel": "시니어", "positions": ["회장"]
     });
     let app = || {
         let catalog = Catalog::parse(catalog.clone()).unwrap();

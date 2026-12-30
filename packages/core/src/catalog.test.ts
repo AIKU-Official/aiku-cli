@@ -183,10 +183,10 @@ describe("catalog", () => {
     }
   });
 
-  it("clears a project's tags with an empty list, but keeps a leader", () => {
+  it("clears a project's tags with an empty list, but keeps a lead", () => {
     const shape = catalog.find((op) => op.name === "projects.update")!.input.shape as Shape;
     expect(shape.tags!.safeParse([]).success).toBe(true);
-    expect(shape.leaders!.safeParse([]).success).toBe(false);
+    expect(shape.leads!.safeParse([]).success).toBe(false);
   });
 
   it("lets every member see to their own things, whom no argument can name", () => {

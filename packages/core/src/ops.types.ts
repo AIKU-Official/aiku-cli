@@ -129,6 +129,13 @@ export type Database = {
       is_ob: { Args: { p_grade: string }; Returns: boolean }
       list_distinct: { Args: { p_items: string[] }; Returns: string[] }
       member_brief: { Args: { p_member: string }; Returns: Json }
+      member_conflicts: {
+        Args: { p_members: string[] }
+        Returns: {
+          member_id: string
+          said: string
+        }[]
+      }
       member_or_null: { Args: { p_ref: string }; Returns: string }
       member_selector_keys: { Args: never; Returns: string[] }
       member_state: { Args: { p_member: string }; Returns: Json }
@@ -139,6 +146,7 @@ export type Database = {
       members_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_roster: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       members_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      name_list: { Args: { p_members: string[] }; Returns: string }
       news_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_at_venue: {
         Args: { p_names: string[]; p_venue: string }
@@ -218,7 +226,7 @@ export type Database = {
       project_files: { Args: { p_project: string }; Returns: number }
       project_files_json: { Args: { p_project: string }; Returns: Json }
       project_json: { Args: { p_project: string }; Returns: Json }
-      project_leaders_set: {
+      project_leads_set: {
         Args: { p_project: string; p_refs: string[] }
         Returns: undefined
       }
@@ -395,6 +403,7 @@ export type Database = {
       roots_transfer: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       roster_areas: { Args: never; Returns: string[] }
       round_officers: { Args: { p_round: string }; Returns: Json }
+      run_steps: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       run_tracks_label: { Args: { p_run: string }; Returns: string }
       schedule_args: { Args: { p_args: Json }; Returns: Json }
       schedule_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -447,6 +456,7 @@ export type Database = {
       tags_merge: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_rename: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      take_warnings: { Args: never; Returns: Json }
       talk_contents: { Args: { p_talk: string }; Returns: string }
       talk_files_json: { Args: { p_talk: string }; Returns: Json }
       talk_json: { Args: { p_talk: string }; Returns: Json }
@@ -480,6 +490,16 @@ export type Database = {
       talks_move: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      term_label: { Args: { p_code: string; p_kind: string }; Returns: string }
+      terms: {
+        Args: never
+        Returns: {
+          code: string
+          kind: string
+          label: string
+        }[]
+      }
+      title_code: { Args: { p_title: string }; Returns: string }
       title_level: { Args: { p_title: string }; Returns: string }
       today: { Args: never; Returns: string }
       todo_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -512,6 +532,12 @@ export type Database = {
       upload_key: {
         Args: { p_entity: string; p_name: string; p_scope: string }
         Returns: string
+      }
+      vacancies: { Args: never; Returns: string[] }
+      warn: { Args: { p_text: string }; Returns: undefined }
+      watch: {
+        Args: { p_actor: string; p_members: string[]; p_new?: boolean }
+        Returns: undefined
       }
     }
     Enums: {

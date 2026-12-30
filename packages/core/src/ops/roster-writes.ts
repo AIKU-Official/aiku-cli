@@ -139,13 +139,13 @@ export const rosterWriteOps = [
     rpc: rpc("positions_set"),
     examples: [
       'aiku positions set --member "홍길동" --title president --generation 9',
-      'aiku positions set --member "김철수" --title tech',
+      'aiku positions set --member "김철수" --title tech_lead',
       'aiku positions set --member "이영희" --title planning_member --generation 9',
     ],
     requests: [
       "9기 회장은 홍길동으로 해줘",
       "김철수를 기술학술부장으로",
-      "이영희를 9기 기획부원으로",
+      "이영희를 9기 기획집행부원으로",
     ],
   }),
   defineOp({

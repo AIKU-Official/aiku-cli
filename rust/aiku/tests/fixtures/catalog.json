@@ -3,7 +3,7 @@
     "id": "00000000-0000-4000-8000-000000000001",
     "name": "홍길동",
     "generation": "7기",
-    "level": "president",
+    "level": "presidency",
     "grade": "senior",
     "gradeLabel": "시니어",
     "positions": ["회장"]
@@ -349,7 +349,7 @@
       "risk": "low",
       "examples": [
         "aiku points add --members \"홍길동, 김철수\" --points -1 --title \"지각\"",
-        "aiku points add --generation 8 --grade senior --rule study_leader --title \"스터디 진행\""
+        "aiku points add --generation 8 --grade senior --rule study_lead --title \"스터디 진행\""
       ],
       "requests": [
         "홍길동, 김철수 지각 감점 1점",
@@ -402,7 +402,7 @@
             "multipleOf": 0.5
           },
           "rule": {
-            "description": "활동 점수 규칙의 코드. 예: study_leader, study_member, special_event. points_rules로 조회합니다. 출결로 산정하는 규칙은 지정할 수 없습니다.",
+            "description": "활동 점수 규칙의 코드. 예: study_lead, study_member, special_event. points_rules로 조회합니다. 출결로 산정하는 규칙은 지정할 수 없습니다.",
             "type": "string",
             "minLength": 1
           },

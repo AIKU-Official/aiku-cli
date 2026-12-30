@@ -984,7 +984,7 @@ mod tests {
 
     fn catalog() -> Catalog {
         Catalog::parse(json!({
-            "actor": { "id": "m-1", "name": "홍길동", "generation": "7기", "level": "president" },
+            "actor": { "id": "m-1", "name": "홍길동", "generation": "7기", "level": "presidency" },
             "operations": [
                 {
                     "name": "members.find", "command": ["members", "find"], "summary": "회원을 찾습니다.",

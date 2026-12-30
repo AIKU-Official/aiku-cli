@@ -117,7 +117,7 @@ aiku attendance set --season 26-2 --kind seminar --numbers 3-4 \
 aiku history undo --batch <id>                                       # 배치 롤백
 ```
 
-명령, 옵션, 선택 값은 모두 소문자 영어로 지정합니다. 이름, 제목, 사유 등 사용자가 입력하는 문자열은 예외입니다.
+명령, 옵션, 선택 값은 모두 소문자 영어로 지정하며, 하나의 용어는 하나의 대상만 가리킵니다. 이름, 제목, 사유 등 사용자가 입력하는 문자열은 예외입니다.
 
 | 인자                 | 값                                                                                                                                                                                                                                 |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,7 +126,8 @@ aiku history undo --batch <id>                                       # 배치 �
 | `program`            | `deepintodeep`, `momentum`, `seminar`, `networkingday`, `aikuthon`, `conference`                                                                                                                                                   |
 | `status`             | `present`, `late`, `excused_late`, `absent`, `excused_absent`                                                                                                                                                                      |
 | `grade`, `set_grade` | `junior`, `senior`, `active_ob`, `ob`                                                                                                                                                                                              |
-| `title` (직책)       | `president`, `vice_president`, `planning`, `finance`, `external`, `publicity`, `tech`, 부원은 `_member`를 붙입니다(`planning_member` 등)                                                                                           |
+| `title` (직책)       | `president`, `vice_president`, `planning_lead`, `finance_lead`, `relations_lead`, `publicity_lead`, `tech_lead`, `planning_member`, `finance_member`, `relations_member`, `publicity_member`, `tech_member`                        |
+| `level` (권한)       | `external`, `general`, `recruiting`, `tech`, `presidency`, `root`(조회 전용)                                                                                                                                                       |
 | `track`, `tracks`    | `cv`, `nlp`, `rl`                                                                                                                                                                                                                  |
 | `rule`               | 활동 점수 규칙의 코드. `aiku points rules`로 조회합니다.                                                                                                                                                                           |
 
@@ -245,6 +246,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 ### 쓰기 연산
 
 - 모든 쓰기 연산은 `dry_run`을 지원하며, 저장 결과로 배치 식별자(`batch`)를 반환합니다.
+- 등급, 직책, 권한의 규칙에 맞지 않는 변경은 거부하지 않고 결과의 `warnings`로 안내합니다. 규칙은 데이터베이스의 `ops.member_conflicts`에 정의되어 있으며 사이트, CLI, MCP에 동일하게 적용됩니다.
 - 위험도가 `high`인 연산은 롤백할 수 없으며 `batch`를 반환하지 않습니다. 변경 기록을 영구 삭제하는 `history.clear`, 캘린더 구독 주소를 교체하는 `calendar.renew`, 가입 요청을 삭제하는 `signups.reject`, 루트 권한을 이전하는 `roots.transfer`가 이에 해당합니다.
 - `calendar.renew`는 변경 기록에 남지 않으므로 `batch`를 반환하지 않으며, 폐기된 구독 주소는 복구할 수 없습니다.
 - 파일을 받는 연산은 카탈로그에 `uploads`를 선언합니다. `dry_run` 요청에 파일별 `{ name, bytes }`를 전달하면 서명된 `url`과 `path`를 반환하고, 클라이언트가 해당 `url`에 파일을 PUT한 후 `path`를 포함하여 재요청하면 저장됩니다. 파일은 aiku.kr 서버를 경유하지 않습니다.
@@ -258,7 +260,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 | **외부**     | `external`   | 대외용 홈페이지와 본인 계정, 프로필. CLI와 MCP는 이용할 수 없습니다.                                                                                         | 변경 시까지      |
 | **일반**     | `general`    | 본인의 TODO와 캘린더 구독 주소(`me`)의 조회와 재발급, 학회 정보(시즌, 세션, 프로젝트, AIKUTHON, 리크루팅 일정, 논문, 소식, 태그, 캘린더)의 조회              | 변경 시까지      |
 | **기학부장** | `tech`       | 회원 정보를 제외한 전체 권한. 개인 기록(활동 점수, 출석, 프로필, 계정 연결, 학번, 변경 기록)에는 접근할 수 없고, 명단, 직책, 기수, 권한은 조회만 가능합니다. | 기수의 재임 기간 |
-| **회장단**   | `president`  | 변경 기록 전체 삭제와 루트 이전을 제외한 전체 권한                                                                                                           | 기수의 재임 기간 |
+| **회장단**   | `presidency` | 변경 기록 전체 삭제와 루트 이전을 제외한 전체 권한                                                                                                           | 기수의 재임 기간 |
 | **리크루팅** | `recruiting` | 일반 권한과 리크루팅 회차의 조회 및 변경. 기학부장, 회장단, 루트 권한에도 포함됩니다.                                                                        | 기수의 재임 기간 |
 | **루트**     | `root`       | 전체 권한                                                                                                                                                    | 이전 시까지      |
 
@@ -267,7 +269,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 - **직책과의 관계**: 직책 자체에는 권한이 없습니다. `positions.set`으로 회장 또는 부회장을 지정하면 회장단 권한이, 기술학술부장을 지정하면 기학부장 권한이 해당 기수에 함께 배정되며, `access.set`으로 변경할 수 있습니다. 차기 기수에 미리 배정된 권한은 전환일 전까지 리크루팅 권한으로 적용됩니다.
 - **루트**: 한 명이며, 루트 본인이 `roots.transfer`로 이전할 때만 변경됩니다.
 
-권한 규칙은 aiku-page의 `supabase/migrations/20261231000120_access_rights.sql`(`member_levels`, `ops.actor_can`)에 정의되어 있습니다.
+권한 규칙은 aiku-page의 `supabase/migrations`(`member_levels`, `ops.actor_can`)에 정의되어 있습니다.
 
 ## › 아키텍처
 

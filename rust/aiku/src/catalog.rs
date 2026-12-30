@@ -267,7 +267,7 @@ fn store(
 pub fn level_label(level: &str) -> &str {
     match level {
         "root" => "루트",
-        "president" => "회장단",
+        "presidency" => "회장단",
         "tech" => "기학부장",
         "recruiting" => "리크루팅",
         "general" | "member" => "일반",

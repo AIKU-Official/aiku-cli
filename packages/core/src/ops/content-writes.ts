@@ -81,7 +81,7 @@ const projectFields = {
     .describe(
       "우수 프로젝트 등수: 1, 2, 3. null은 등수를 삭제합니다. 등수는 참여자의 활동 점수에 반영되므로 활동 점수 권한(회장단)이 필요합니다.",
     ),
-  leaders: list(
+  leads: list(
     "참여자 중 팀장의 이름 목록. 기존 팀장 전체를 대체하며, 한 명 이상 지정해야 합니다.",
   ).optional(),
 };
@@ -268,7 +268,7 @@ export const contentWriteOps = [
     }),
     rpc: rpc("projects_add"),
     examples: [
-      'aiku projects add --season 26-1 --title "프로젝트 제목" --members "홍길동, 김철수" --leaders "홍길동" --tags nlp,llm',
+      'aiku projects add --season 26-1 --title "프로젝트 제목" --members "홍길동, 김철수" --leads "홍길동" --tags nlp,llm',
     ],
     requests: [
       "26-1 프로젝트 추가: 제목 X, 참여자 홍길동(팀장), 김철수, 태그 NLP, LLM",

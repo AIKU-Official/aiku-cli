@@ -42,6 +42,15 @@ export type AgentConnection = {
   /** Runs one operation for the actor (a member id) and returns the database's answer. */
   run(actor: string, op: Op, args: Record<string, unknown>): Promise<unknown>;
   /**
+   * Runs several in order as one change (ops.run_steps): all of them are kept, or none when
+   * one is refused (thrown) or when the database warns of something not in `accepted`.
+   */
+  runSteps(
+    actor: string,
+    steps: readonly { op: Op; args: Record<string, unknown> }[],
+    accepted: readonly string[],
+  ): Promise<{ results: unknown[]; warnings: string[] }>;
+  /**
    * Whether the actor may do each capability now, as the database's ops.actor_can
    * decides ("members:read" → true). The rule lives only in the database.
    */
@@ -86,37 +95,33 @@ export function connectAgent({
     onnotice: () => {},
     connection: { application_name: "aiku-agent" },
   });
+  /** One function of the ops schema for the actor. A dry run raises its plan so that nothing is kept: that is the answer. */
+  const call = async (name: string, actor: string, args: () => unknown): Promise<unknown> => {
+    try {
+      checkActor(actor);
+      // The arguments travel as text and become jsonb in the database, so postgres.js
+      // does not encode them a second time.
+      const rows = await sql.unsafe(`select ops.${name}($1::uuid, $2::text::jsonb) as result`, [
+        actor,
+        JSON.stringify(args()),
+      ]);
+      return rows[0]?.result ?? null;
+    } catch (error) {
+      const preview = dryRunResult(error);
+      if (preview !== undefined) return preview;
+      throw toOpError(error);
+    }
+  };
   return {
-    async run(actor, op, args) {
-      try {
-        checkActor(actor);
-        const input = op.input.parse(args);
-        // The arguments travel as text and become jsonb in the database, so postgres.js
-        // does not encode them a second time.
-        const rows = await sql.unsafe(`select ops.${op.rpc}($1::uuid, $2::text::jsonb) as result`, [
-          actor,
-          JSON.stringify(input),
-        ]);
-        return rows[0]?.result ?? null;
-      } catch (error) {
-        // A dry run raises its plan so that nothing is kept: that is the answer.
-        const preview = dryRunResult(error);
-        if (preview !== undefined) return preview;
-        throw toOpError(error);
-      }
-    },
-    async allowed(actor, capabilities) {
-      try {
-        checkActor(actor);
-        const rows = await sql.unsafe(
-          "select ops.actor_allowed($1::uuid, $2::text::jsonb) as result",
-          [actor, JSON.stringify({ capabilities: [...new Set(capabilities)] })],
-        );
-        return (rows[0]?.result ?? {}) as Record<string, boolean>;
-      } catch (error) {
-        throw toOpError(error);
-      }
-    },
+    run: (actor, op, args) => call(op.rpc, actor, () => op.input.parse(args)),
+    runSteps: async (actor, steps, accepted) =>
+      (await call("run_steps", actor, () => ({
+        steps: steps.map(({ op, args }) => ({ function: op.rpc, args: op.input.parse(args) })),
+        accepted,
+      }))) as { results: unknown[]; warnings: string[] },
+    allowed: async (actor, capabilities) =>
+      ((await call("actor_allowed", actor, () => ({ capabilities: [...new Set(capabilities)] }))) ??
+        {}) as Record<string, boolean>,
     close: () => sql.end({ timeout: 5 }),
   };
 }

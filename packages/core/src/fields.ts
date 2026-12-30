@@ -76,7 +76,8 @@ export const partialDate = z
 
 /**
  * The standing values a command picks from, each list here once: lowercase English
- * codes, whatever name the site shows for them. The database refuses any other.
+ * codes, whatever name the site shows for them, and no code means two things. The
+ * database (ops.terms) holds the same ones and refuses any other.
  */
 export const attendanceStatus = z
   .enum(["present", "late", "excused_late", "absent", "excused_absent"])
@@ -90,20 +91,22 @@ export const positionTitle = z
   .enum([
     "president",
     "vice_president",
-    "planning",
-    "finance",
-    "external",
-    "publicity",
-    "tech",
+    "planning_lead",
+    "finance_lead",
+    "relations_lead",
+    "publicity_lead",
+    "tech_lead",
     "planning_member",
     "finance_member",
-    "external_member",
+    "relations_member",
     "publicity_member",
     "tech_member",
   ])
   .describe(
-    "직책: president(회장), vice_president(부회장), planning(기획부장), finance(재정총무부장), external(대외협력부장), publicity(홍보전략부장), tech(기술학술부장). 부원은 부서 뒤에 _member를 붙입니다: planning_member(기획부원), finance_member(재정총무부원), external_member(대외협력부원), publicity_member(홍보전략부원), tech_member(기술학술부원).",
+    "직책: president(회장), vice_president(부회장), planning_lead(기획집행부장), finance_lead(재정총무부장), relations_lead(대외협력부장), publicity_lead(홍보전략부장), tech_lead(기술학술부장), planning_member(기획집행부원), finance_member(재정총무부원), relations_member(대외협력부원), publicity_member(홍보전략부원), tech_member(기술학술부원).",
   );
+/** The rights access.set gives, from the foot of the pyramid up. The root's is handed over by the root alone. */
+export const givenAccess = z.enum(["external", "general", "recruiting", "tech", "presidency"]);
 
 /** An address on the web, or "" to clear it. Which site it must be on is the database's to check. */
 export const webAddress = (description: string) =>
@@ -185,7 +188,7 @@ export const dryRun = z
   .boolean()
   .optional()
   .describe(
-    "변경 내용만 반환하고 저장하지 않습니다. 쓰기 연산은 저장 전에 이 옵션으로 변경 계획을 확인합니다.",
+    "변경 내용만 반환하고 저장하지 않습니다. 쓰기 연산은 저장 전에 이 옵션으로 변경 계획을 확인합니다. 등급, 직책, 권한의 규칙에 맞지 않는 변경은 warnings로 안내합니다.",
   );
 
 /**

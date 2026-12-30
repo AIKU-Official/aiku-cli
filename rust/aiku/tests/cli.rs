@@ -53,7 +53,7 @@ impl Env {
         let creds = json!({
             "base_url": self.url, "access_token": "access-0", "refresh_token": "refresh-0",
             "expires_at": expires_at,
-            "member": { "id": "00000000-0000-4000-8000-000000000001", "name": "홍길동", "level": "president" }
+            "member": { "id": "00000000-0000-4000-8000-000000000001", "name": "홍길동", "level": "presidency" }
         });
         std::fs::write(self.credentials(), creds.to_string()).unwrap();
     }
@@ -101,7 +101,7 @@ fn login_polls_until_approved_and_saves_private_credentials() {
     assert_eq!(creds["access_token"], "access-1");
     assert_eq!(creds["refresh_token"], "refresh-1");
     assert_eq!(creds["member"]["name"], "홍길동");
-    assert_eq!(creds["member"]["level"], "president");
+    assert_eq!(creds["member"]["level"], "presidency");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

@@ -86,7 +86,7 @@ export const pointsOps = [
         .min(1)
         .optional()
         .describe(
-          "활동 점수 규칙의 코드. 예: study_leader, study_member, special_event. points_rules로 조회합니다. 출결로 산정하는 규칙은 지정할 수 없습니다.",
+          "활동 점수 규칙의 코드. 예: study_lead, study_member, special_event. points_rules로 조회합니다. 출결로 산정하는 규칙은 지정할 수 없습니다.",
         ),
       quantity: z
         .number()
@@ -105,7 +105,7 @@ export const pointsOps = [
     rpc: rpc("points_add"),
     examples: [
       'aiku points add --members "홍길동, 김철수" --points -1 --title "지각"',
-      'aiku points add --generation 8 --grade senior --rule study_leader --title "스터디 진행"',
+      'aiku points add --generation 8 --grade senior --rule study_lead --title "스터디 진행"',
     ],
     requests: [
       "홍길동, 김철수 지각 감점 1점",

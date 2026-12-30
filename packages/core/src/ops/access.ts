@@ -1,28 +1,25 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import { dryRun, list, oneMember, rpc } from "../fields";
-
-/** What access.set gives. The root's right is handed over by the root alone. */
-const givenLevel = z.enum(["external", "general", "tech", "president", "recruiting"]);
+import { dryRun, givenAccess, list, oneMember, rpc } from "../fields";
 
 /**
  * The six rights, by which every access is decided, never by a position or a grade:
  * one for each member. external and general stay until they are changed; recruiting,
- * tech and president are for one generation's term; the root's until it is handed over.
+ * tech and presidency are for one generation's term; the root's until it is handed over.
  */
 export const accessOps = [
   defineOp({
     name: "access.list",
     summary:
-      "회원의 권한을 조회합니다. 사이트와 CLI, MCP의 모든 접근은 직책이나 등급이 아니라 이 권한으로 결정됩니다. 권한은 external(외부), general(일반), tech(기학부장), president(회장단), recruiting(리크루팅), root(루트)입니다. 인자를 생략하면 일반보다 높은 권한을 가진 회원만 조회합니다. counts는 권한별 인원, level은 현재 권한, next_level은 권한 전환일(handover_on)부터 적용되도록 차기 기수에 미리 배정된 권한, titles는 현재 기수의 직책입니다.",
+      "회원의 권한을 조회합니다. 사이트와 CLI, MCP의 모든 접근은 직책이나 등급이 아니라 이 권한으로 결정됩니다. 권한은 external(외부), general(일반), tech(기학부장), presidency(회장단), recruiting(리크루팅), root(루트)입니다. 인자를 생략하면 일반보다 높은 권한을 가진 회원만 조회합니다. counts는 권한별 인원, level은 현재 권한, next_level은 권한 전환일(handover_on)부터 적용되도록 차기 기수에 미리 배정된 권한, titles와 title_codes는 현재 기수의 직책입니다.",
     capability: "access:read",
     risk: "read",
     input: z.object({
       level: z
-        .enum([...givenLevel.options, "root"])
+        .enum([...givenAccess.options, "root"])
         .optional()
         .describe(
-          "해당 권한을 가진 회원만 조회합니다: external(외부), general(일반), tech(기학부장), president(회장단), recruiting(리크루팅), root(루트). all과 함께 지정할 수 없습니다.",
+          "해당 권한을 가진 회원만 조회합니다: external(외부), general(일반), tech(기학부장), presidency(회장단), recruiting(리크루팅), root(루트). all과 함께 지정할 수 없습니다.",
         ),
       all: z.boolean().optional().describe("외부와 일반을 포함한 회원 전원의 권한을 조회합니다."),
     }),
@@ -45,14 +42,14 @@ export const accessOps = [
       members: list(
         '권한을 변경할 회원의 이름 또는 id 목록. 동명이인은 "홍길동(9)" 형식으로 지정합니다.',
       ),
-      level: givenLevel.describe(
-        "external: 외부. 대외용 홈페이지와 본인 계정, 프로필만 이용하며 CLI와 MCP는 이용할 수 없습니다. general: 일반. Dashboard, 프로젝트, CLI와 MCP를 이용합니다. tech: 기학부장. 개인 기록 접근과 명단 변경을 제외한 전체 권한. president: 회장단. 루트 전용 기능을 제외한 전체 권한. recruiting: 리크루팅. 일반 권한과 리크루팅 회차의 조회와 변경.",
+      level: givenAccess.describe(
+        "external: 외부. 대외용 홈페이지와 본인 계정, 프로필만 이용하며 CLI와 MCP는 이용할 수 없습니다. general: 일반. Dashboard, 프로젝트, CLI와 MCP를 이용합니다. tech: 기학부장. 개인 기록 접근과 명단 변경을 제외한 전체 권한. presidency: 회장단. 루트 전용 기능을 제외한 전체 권한. recruiting: 리크루팅. 일반 권한과 리크루팅 회차의 조회와 변경.",
       ),
       dry_run: dryRun,
     }),
     rpc: rpc("access_set"),
     examples: [
-      'aiku access set --members "홍길동" --level president',
+      'aiku access set --members "홍길동" --level presidency',
       'aiku access set --members "홍길동, 김철수" --level recruiting',
       'aiku access set --members "홍길동" --level general',
     ],
@@ -66,7 +63,7 @@ export const accessOps = [
   defineOp({
     name: "roots.transfer",
     summary:
-      "본인의 루트 권한을 다른 회원에게 이전합니다. 이전 즉시 본인은 루트 권한을 상실하고 본인에게 배정된 다른 권한(your_level)만 유지하며, 변경 기록에서 되돌릴 수 없습니다. 로그인 계정이 연결된 회원에게만 이전할 수 있습니다. 먼저 dry_run으로 대상을 제시하고, 사용자가 명시적으로 동의했을 때만 실행해야 합니다.",
+      "본인의 루트 권한을 다른 회원에게 이전합니다. 이전 즉시 본인은 루트 권한을 상실하고 본인에게 배정된 다른 권한(your_level)만 유지하며, 변경 기록에서 되돌릴 수 없습니다. 로그인 계정이 연결된 회원에게만 이전할 수 있습니다. 먼저 dry_run으로 대상과 warnings를 제시하고, 사용자가 명시적으로 동의했을 때만 실행해야 합니다.",
     capability: "roots:write",
     risk: "high",
     input: z.object({
