@@ -423,4 +423,15 @@ export const siteWriteOps = [
     examples: ['aiku aikuthons organizers-set --aikuthon 13 --members "홍길동, 김철수"'],
     requests: ["13회 운영진은 홍길동, 김철수"],
   }),
+  defineOp({
+    name: "aikuthons.remove",
+    summary:
+      "AIKUTHON을 수상팀, 운영진, 트랙, 공동 주최, 후원, 태그 연결과 함께 삭제합니다. 캘린더 일정은 유지됩니다.",
+    capability: "aikuthons:write",
+    risk: "low",
+    input: z.object({ aikuthon: aikuthonRef, dry_run: dryRun }),
+    rpc: rpc("aikuthons_remove"),
+    examples: ["aiku aikuthons remove --aikuthon 13 --dry-run"],
+    requests: ["잘못 만든 14회 AIKUTHON 지워줘"],
+  }),
 ];

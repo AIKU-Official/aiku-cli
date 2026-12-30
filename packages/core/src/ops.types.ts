@@ -38,6 +38,10 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      aikuthons_remove: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       aikuthons_update: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
