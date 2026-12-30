@@ -608,7 +608,10 @@ pub fn usage_failure(err: &clap::Error) -> Failure {
             format!("{arg}의 값이 유효하지 않습니다: '{value}'. {why}.")
         }
         ErrorKind::UnknownArgument => format!("존재하지 않는 옵션입니다: {arg}.{suggestion}"),
-        ErrorKind::InvalidSubcommand => format!("존재하지 않는 명령입니다: {value}.{suggestion}"),
+        ErrorKind::InvalidSubcommand => {
+            let name = context(ContextKind::InvalidSubcommand).unwrap_or_default();
+            format!("존재하지 않는 명령입니다: {name}.{suggestion}")
+        }
         ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
             "하위 명령을 지정해야 합니다.".to_string()
         }
@@ -1197,6 +1200,13 @@ mod tests {
         let err = parse(&["aiku", "attendance", "set", "--status", "late"]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidValue);
         assert!(usage_failure(&err).detail.contains("present, absent"));
+    }
+
+    #[test]
+    fn an_unknown_command_is_named() {
+        let err = parse(&["aiku", "members", "enlist"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidSubcommand);
+        assert!(usage_failure(&err).detail.contains("명령입니다: enlist."));
     }
 
     #[test]
