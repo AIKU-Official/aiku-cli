@@ -110,7 +110,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.list",
     summary:
-      "한 기수의 조직도(회장, 부회장, 각 부서장)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수도 지정할 수 있으며, starts_on은 해당 기수 임원의 권한이 시작되는 날입니다.",
+      "한 기수의 조직도(회장, 부회장, 각 부서장과 부원)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수도 지정할 수 있으며, starts_on은 해당 기수 임원의 권한이 시작되는 날입니다.",
     capability: "positions:read",
     risk: "read",
     input: z.object({ generation: positionGeneration }),
@@ -121,7 +121,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.set",
     summary:
-      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 권한이 따르는 직책은 회장, 부회장, 기술학술부장입니다. 리크루팅 회차가 등록된 차기 기수의 직책도 미리 지정할 수 있으며, 그 회장, 부회장, 기술학술부장은 리크루팅 권한을 갖고 권한 전환일(generations.handover)부터 직책에 따른 권한을 갖습니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
+      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 부원은 여러 명이므로 기존 부원을 유지합니다. 권한이 따르는 직책은 회장, 부회장, 기술학술부장입니다. 리크루팅 회차가 등록된 차기 기수의 직책도 미리 지정할 수 있으며, 그 회장, 부회장, 기술학술부장은 리크루팅 권한을 갖고 권한 전환일(generations.handover)부터 직책에 따른 권한을 갖습니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({
@@ -131,15 +131,22 @@ export const rosterWriteOps = [
       keep_others: z
         .boolean()
         .optional()
-        .describe("기존 담당자를 해제하지 않고 함께 지정합니다. 기본값 false."),
+        .describe(
+          "기존 담당자를 해제하지 않고 함께 지정합니다. 기본값은 부원 true, 그 외 직책 false.",
+        ),
       dry_run: dryRun,
     }),
     rpc: rpc("positions_set"),
     examples: [
       'aiku positions set --member "홍길동" --title president --generation 9',
       'aiku positions set --member "김철수" --title tech',
+      'aiku positions set --member "이영희" --title planning_member --generation 9',
     ],
-    requests: ["9기 회장은 홍길동으로 해줘", "김철수를 기술학술부장으로"],
+    requests: [
+      "9기 회장은 홍길동으로 해줘",
+      "김철수를 기술학술부장으로",
+      "이영희를 9기 기획부원으로",
+    ],
   }),
   defineOp({
     name: "positions.remove",

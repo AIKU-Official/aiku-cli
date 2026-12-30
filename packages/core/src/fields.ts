@@ -87,9 +87,22 @@ export const grade = z
   .enum(["junior", "senior", "active_ob", "ob"])
   .describe("등급: junior(주니어), senior(시니어), active_ob(활동 OB), ob(OB).");
 export const positionTitle = z
-  .enum(["president", "vice_president", "planning", "finance", "external", "publicity", "tech"])
+  .enum([
+    "president",
+    "vice_president",
+    "planning",
+    "finance",
+    "external",
+    "publicity",
+    "tech",
+    "planning_member",
+    "finance_member",
+    "external_member",
+    "publicity_member",
+    "tech_member",
+  ])
   .describe(
-    "직책: president(회장), vice_president(부회장), planning(기획부장), finance(재정총무부장), external(대외협력부장), publicity(홍보전략부장), tech(기술학술부장).",
+    "직책: president(회장), vice_president(부회장), planning(기획부장), finance(재정총무부장), external(대외협력부장), publicity(홍보전략부장), tech(기술학술부장). 부원은 부서 뒤에 _member를 붙입니다: planning_member(기획부원), finance_member(재정총무부원), external_member(대외협력부원), publicity_member(홍보전략부원), tech_member(기술학술부원).",
   );
 
 /** An address on the web, or "" to clear it. Which site it must be on is the database's to check. */
