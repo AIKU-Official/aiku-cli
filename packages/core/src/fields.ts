@@ -85,8 +85,10 @@ export const grade = z
   .enum(["junior", "senior", "active_ob", "ob"])
   .describe("등급: junior(주니어), senior(시니어), active_ob(활동 OB), ob(OB).");
 export const positionTitle = z
-  .enum(["president", "vice_president", "tech"])
-  .describe("직책: president(회장), vice_president(부회장), tech(기술학술부장).");
+  .enum(["president", "vice_president", "planning", "finance", "external", "publicity", "tech"])
+  .describe(
+    "직책: president(회장), vice_president(부회장), planning(기획부장), finance(재정총무부장), external(대외협력부장), publicity(홍보전략부장), tech(기술학술부장).",
+  );
 
 /** An address on the web, or "" to clear it. Which site it must be on is the database's to check. */
 export const webAddress = (description: string) =>

@@ -1,4 +1,5 @@
 import { defineCatalog } from "./define-op";
+import { accessOps } from "./ops/access";
 import { attendanceOps } from "./ops/attendance";
 import { calendarWriteOps } from "./ops/calendar-writes";
 import { contentWriteOps } from "./ops/content-writes";
@@ -8,11 +9,13 @@ import { membersOps } from "./ops/members";
 import { pointsOps } from "./ops/points";
 import { projectsOps } from "./ops/projects";
 import { publicationsOps } from "./ops/publications";
+import { overviewOps } from "./ops/overview";
 import { recruitmentOps } from "./ops/recruitment";
 import { rosterWriteOps } from "./ops/roster-writes";
 import { scheduleOps } from "./ops/schedule";
 import { seasonsOps } from "./ops/seasons";
 import { sessionsOps } from "./ops/sessions";
+import { signupOps } from "./ops/signups";
 import { siteWriteOps } from "./ops/site-writes";
 
 /**
@@ -26,6 +29,8 @@ export const catalog = defineCatalog([
   ...meOps,
   ...membersOps,
   ...rosterWriteOps,
+  ...signupOps,
+  ...accessOps,
   ...sessionsOps,
   ...calendarWriteOps,
   ...scheduleOps,
@@ -33,6 +38,7 @@ export const catalog = defineCatalog([
   ...pointsOps,
   ...contentWriteOps,
   ...projectsOps,
+  ...overviewOps,
   ...recruitmentOps,
   ...publicationsOps,
   ...siteWriteOps,

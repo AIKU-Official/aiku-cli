@@ -72,11 +72,11 @@ const recruitingGeneration = z
   .number()
   .int()
   .positive()
-  .describe("모집 대상 기수 번호. 예: 9. 모집 회차는 이 번호로 식별합니다.");
+  .describe("리크루팅 대상 기수 번호. 예: 9. 리크루팅 회차는 이 번호로 식별합니다.");
 
 const recruitingDays = {
   announced_from: clearableDate(
-    '안내 시작일. 이 날짜부터 홈과 Contact에 모집 예정 안내를 표시합니다. 지원 시작일 이전이어야 합니다. 생략하거나 ""을 지정하면 지원 시작일.',
+    '안내 시작일. 이 날짜부터 홈과 Contact에 리크루팅 예정 안내를 표시합니다. 지원 시작일 이전이어야 합니다. 생략하거나 ""을 지정하면 지원 시작일.',
   ),
   opens_on: date.optional().describe("지원 시작일. 한국 시각 00:00부터 적용합니다."),
   closes_on: date.optional().describe("지원 마감일. 한국 시각 23:59까지 적용합니다."),
@@ -84,7 +84,7 @@ const recruitingDays = {
     '최종 합격자 발표일. 마감 후 홈과 Contact의 안내가 이 날짜까지 남은 날을 표시합니다. 마감일 이후, 안내 종료일 이전이어야 합니다. 생략하면 그대로 두고, ""을 지정하면 비웁니다.',
   ),
   announced_until: clearableDate(
-    '안내 종료일. 마감 후 이 날짜까지 모집 마감 안내를 표시합니다. 마감일과 합격자 발표일 이후여야 합니다. 생략하거나 ""을 지정하면 합격자 발표일, 없으면 마감일.',
+    '안내 종료일. 마감 후 이 날짜까지 리크루팅 마감 안내를 표시합니다. 마감일과 합격자 발표일 이후여야 합니다. 생략하거나 ""을 지정하면 합격자 발표일, 없으면 마감일.',
   ),
   apply_url: z.string().optional().describe("지원서 링크. https://로 시작해야 합니다."),
 };
@@ -257,7 +257,7 @@ export const siteWriteOps = [
   defineOp({
     name: "recruitments.add",
     summary:
-      "모집 회차를 생성하여 홈과 Contact에 안내합니다. 날짜는 안내 시작일 ≤ 지원 시작일 ≤ 마감일 ≤ 합격자 발표일 ≤ 안내 종료일을 만족해야 합니다.",
+      "리크루팅 회차를 생성하여 홈과 Contact에 안내합니다. 날짜는 안내 시작일 ≤ 지원 시작일 ≤ 마감일 ≤ 합격자 발표일 ≤ 안내 종료일을 만족해야 합니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({
@@ -272,12 +272,12 @@ export const siteWriteOps = [
     examples: [
       "aiku recruitments add --generation 10 --opens-on 2027-03-02 --closes-on 2027-03-09 --apply-url https://forms.gle/example",
     ],
-    requests: ["10기 모집 3월 2일부터 9일까지, 지원 링크는 https://forms.gle/…"],
+    requests: ["10기 리크루팅 3월 2일부터 9일까지, 지원 링크는 https://forms.gle/…"],
   }),
   defineOp({
     name: "recruitments.update",
     summary:
-      "모집 회차의 날짜와 지원 링크를 수정합니다. 지정한 항목만 변경합니다. 안내 시작일이 지원 시작일과 같았다면 함께 변경하고, 안내 종료일이 합격자 발표일(없으면 마감일)과 같았다면 함께 변경합니다.",
+      "리크루팅 회차의 날짜와 지원 링크를 수정합니다. 지정한 항목만 변경합니다. 안내 시작일이 지원 시작일과 같았다면 함께 변경하고, 안내 종료일이 합격자 발표일(없으면 마감일)과 같았다면 함께 변경합니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({
@@ -290,17 +290,17 @@ export const siteWriteOps = [
       "aiku recruitments update --generation 10 --closes-on 2027-03-12",
       "aiku recruitments update --generation 9 --results-on 2027-01-08",
     ],
-    requests: ["10기 모집 마감을 3월 12일로 미뤄줘", "9기 최종 합격자 발표는 1월 8일이야"],
+    requests: ["10기 리크루팅 마감을 3월 12일로 미뤄줘", "9기 최종 합격자 발표는 1월 8일이야"],
   }),
   defineOp({
     name: "recruitments.remove",
-    summary: "모집 회차를 삭제합니다. 홈과 Contact의 안내도 함께 제거됩니다.",
+    summary: "리크루팅 회차를 삭제합니다. 홈과 Contact의 안내와 지정된 차기 기수의 직책도 함께 제거됩니다. 차기 직책이 지정된 회차는 회장단만 삭제할 수 있습니다.",
     capability: "recruitments:write",
     risk: "low",
     input: z.object({ generation: recruitingGeneration, dry_run: dryRun }),
     rpc: rpc("recruitments_remove"),
     examples: ["aiku recruitments remove --generation 10"],
-    requests: ["잘못 만든 10기 모집 지워줘"],
+    requests: ["잘못 만든 10기 리크루팅 지워줘"],
   }),
 
   // Seasons.

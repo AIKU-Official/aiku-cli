@@ -25,7 +25,7 @@ pub struct Actor {
     pub grade: Option<String>,
     #[serde(rename = "gradeLabel", default)]
     pub grade_label: Option<String>,
-    /// Titles in the newest generation, highest first: 회장, 부회장, 기술학술부장.
+    /// Titles in the generation in office, highest first: 회장, 부회장, then the heads of departments.
     #[serde(default)]
     pub positions: Vec<String>,
 }
@@ -262,12 +262,13 @@ fn store(
     })
 }
 
-/// The Korean names of the four access levels.
+/// The Korean names of the five access levels.
 pub fn level_label(level: &str) -> &str {
     match level {
         "root" => "루트",
         "president" => "회장단",
         "tech" => "기술학술부장",
+        "recruiting" => "리크루팅",
         "member" => "일반 학회원",
         other => other,
     }

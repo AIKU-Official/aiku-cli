@@ -38,8 +38,8 @@ export const historyOps = [
   defineOp({
     name: "history.clear",
     summary:
-      "변경 기록 전체를 영구히 삭제합니다. 현재 데이터는 그대로 유지되며, 삭제된 기록의 변경과 이 삭제 자체는 되돌릴 수 없습니다. 먼저 dry_run으로 삭제할 건수(count)를 제시하고, 사용자가 명시적으로 동의했을 때만 실행해야 합니다.",
-    capability: "history:write",
+      "변경 기록 전체를 영구히 삭제합니다. 현재 데이터는 그대로 유지되며, 삭제된 기록의 변경과 이 삭제 자체는 되돌릴 수 없습니다. 루트 권한이 필요합니다. 먼저 dry_run으로 삭제할 건수(count)를 제시하고, 사용자가 명시적으로 동의했을 때만 실행해야 합니다.",
+    capability: "roots:write",
     risk: "high",
     input: z.object({ dry_run: dryRun }),
     rpc: rpc("history_clear"),

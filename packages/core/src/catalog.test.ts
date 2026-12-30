@@ -116,10 +116,19 @@ describe("catalog", () => {
 
   it("marks only what cannot be undone as high risk", () => {
     const high = catalog.filter((op) => op.risk === "high");
-    expect(high.map((op) => op.name).sort()).toEqual(["calendar.renew", "history.clear"]);
+    expect(high.map((op) => op.name).sort()).toEqual([
+      "calendar.renew",
+      "history.clear",
+      "roots.transfer",
+      "signups.reject",
+    ]);
+    const named: Record<string, string[]> = {
+      "roots.transfer": ["member"],
+      "signups.reject": ["request"],
+    };
     for (const op of high) {
       expect(op.capability).toMatch(/:write$/);
-      expect(Object.keys(op.input.shape)).toEqual(["dry_run"]);
+      expect(Object.keys(op.input.shape)).toEqual([...(named[op.name] ?? []), "dry_run"]);
       expect(op.summary).toContain("되돌릴 수 없습니다");
       expect(op.summary).toContain("동의했을 때만");
     }

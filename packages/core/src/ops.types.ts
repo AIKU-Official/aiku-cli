@@ -15,6 +15,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      access_json: { Args: never; Returns: Json }
+      access_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      access_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       actor_allowed: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       actor_can: {
         Args: { p_actor: string; p_capability: string }
@@ -103,6 +106,10 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      generations_handover: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       guest_warnings: { Args: { p_names: string[] }; Returns: Json }
       history_clear: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       history_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -163,6 +170,7 @@ export type Database = {
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }
       next_talk_place: { Args: { p_session: string }; Returns: number }
+      overview_stats: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       people_list: {
         Args: { p_guests?: string[]; p_refs: string[] }
         Returns: Json
@@ -271,6 +279,10 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      recruitments_list: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       recruitments_remove: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -349,6 +361,16 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      resolve_signup: {
+        Args: { p_ref: string }
+        Returns: unknown
+        SetofOptions: {
+          from: "*"
+          to: "member_signup_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       resolve_tag: {
         Args: { p_ref: string }
         Returns: unknown
@@ -366,7 +388,9 @@ export type Database = {
         Returns: string
       }
       retake_threshold: { Args: never; Returns: number }
+      roots_transfer: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       roster_areas: { Args: never; Returns: string[] }
+      round_officers: { Args: { p_round: string }; Returns: Json }
       run_tracks_label: { Args: { p_run: string }; Returns: string }
       schedule_args: { Args: { p_args: Json }; Returns: Json }
       schedule_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -408,6 +432,13 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      signup_json: { Args: { p_request: unknown }; Returns: Json }
+      signups_approve: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      signups_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      signups_reject: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_merge: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       tags_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -447,6 +478,16 @@ export type Database = {
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       today: { Args: never; Returns: string }
       todo_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      upcoming_round: {
+        Args: { p_number: number }
+        Returns: unknown
+        SetofOptions: {
+          from: "*"
+          to: "recruitments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_values: {
         Args: { p_id: string; p_table: unknown; p_values: Json }
         Returns: Json
