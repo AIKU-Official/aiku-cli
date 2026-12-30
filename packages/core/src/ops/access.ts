@@ -38,7 +38,11 @@ export const accessOps = [
       'aiku access set --members "홍길동, 김철수" --level recruiting',
       'aiku access set --members "홍길동" --level none',
     ],
-    requests: ["홍길동한테 운영자 권한 줘", "김철수도 리크루팅 볼 수 있게 해줘", "홍길동 권한 회수해줘"],
+    requests: [
+      "홍길동한테 운영자 권한 줘",
+      "김철수도 리크루팅 볼 수 있게 해줘",
+      "홍길동 권한 회수해줘",
+    ],
   }),
   defineOp({
     name: "roots.transfer",

@@ -27,6 +27,7 @@ export const historyOps = [
       "저장된 변경 하나(명령의 batch 또는 관리 화면의 저장)를 전체 단위로 되돌립니다. 이후 같은 행을 변경한 기록이 있으면 거부합니다.",
     capability: "history:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       batch: z.uuid().describe("되돌릴 변경의 id. 명령 결과의 batch 또는 history_list의 id."),
       dry_run: dryRun,

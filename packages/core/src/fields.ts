@@ -20,7 +20,9 @@ export const season = z.string().min(1).optional().describe(`시즌: ${SEASONS}.
 export const member = z
   .string()
   .min(1)
-  .describe("회원 이름 또는 id. 동명이인은 generation으로 구분합니다.");
+  .describe(
+    '회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식 또는 generation으로 가입 기수를 지정합니다.',
+  );
 /**
  * One member where no generation is asked for beside the name: a name, a name with
  * the joining generation ("홍길동(7)") when several share it, or an id.
@@ -29,7 +31,7 @@ export const oneMember = z
   .string()
   .min(1)
   .describe('회원 이름 또는 id. 동명이인은 "홍길동(7)" 형식으로 가입 기수를 지정합니다.');
-export const generation = z.number().int().positive().optional().describe("가입 기수 번호. 예: 8.");
+export const generation = z.number().int().min(0).optional().describe("가입 기수 번호. 예: 8.");
 /** The codes of session_kinds, in its order; momentum is Senior Momentum. */
 export const PROGRAMS = "deepintodeep, juniormomentum, momentum(Senior Momentum), seminar";
 export const KINDS = `${PROGRAMS}; Networking Day: ot, mt, hyskai, invitedtalk(연사 초청), homecoming, networkingday(그 외); AIKUTHON: juniorthon, aikuthon, jointcontest(협업 대회); conference; afterparty, academic, holiday, notice`;
@@ -154,7 +156,7 @@ export const memberSelector = {
   generation: z
     .number()
     .int()
-    .positive()
+    .min(0)
     .optional()
     .describe("해당 기수 전원을 선택합니다. members와 함께 사용할 수 없습니다. 예: 8."),
   grade: grade.optional().describe("해당 등급 전원을 선택합니다: junior, senior, active_ob, ob."),

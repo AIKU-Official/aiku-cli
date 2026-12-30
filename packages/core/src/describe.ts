@@ -16,6 +16,8 @@ export type OpDescription = {
   summary: string;
   capability: string;
   risk: OpRisk;
+  /** It takes stored things away or replaces a whole list of them. */
+  destructive: boolean;
   /** Command lines, for the CLI's help. */
   examples: readonly string[];
   /** Requests in plain language, for an agent choosing a tool. */
@@ -35,6 +37,7 @@ export function describeOp(op: Op): OpDescription {
     summary: op.summary,
     capability: op.capability,
     risk: op.risk,
+    destructive: op.destructive,
     examples: op.examples ?? [],
     requests: op.requests ?? [],
     // "input": what a caller may send, so fields with defaults stay optional.

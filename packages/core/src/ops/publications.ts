@@ -163,6 +163,7 @@ export const publicationsOps = [
     summary: "논문을 삭제합니다. 복수 항목을 일괄 삭제할 수 있습니다.",
     capability: "publications:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       publications: list("삭제할 논문 id 목록. publications_list로 조회합니다."),
       dry_run: dryRun,

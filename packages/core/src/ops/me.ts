@@ -21,7 +21,7 @@ export const meOps = [
   defineOp({
     name: "calendar.link",
     summary:
-      "본인의 캘린더 구독 주소(url)를 조회합니다. Google 캘린더, Apple 캘린더 등에 URL로 추가하면 AIKU 일정과 본인의 발표일이 표시되고 이후 변경 사항도 반영됩니다. 주소를 아는 사람은 누구나 해당 캘린더를 볼 수 있으므로 다른 사람에게 공유하지 않아야 합니다.",
+      "본인의 캘린더 구독 주소(url)를 조회합니다. Google 캘린더, Apple 캘린더 등에 URL로 추가하면 AIKU 일정과 본인의 발표일이 표시되고 이후 변경 사항도 반영됩니다. 주소를 아는 사람은 누구나 해당 캘린더를 볼 수 있으므로 다른 사람에게 공유하지 않아야 합니다. Dashboard를 이용할 수 있는 주니어, 시니어, 활동 OB에게만 제공합니다.",
     capability: "me:read",
     risk: "read",
     input: z.object({}),

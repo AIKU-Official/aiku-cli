@@ -37,6 +37,13 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
   /** What the actor must be allowed to do, "attendance:write". The database checks it again. */
   capability: string;
   risk: OpRisk;
+  /**
+   * The write takes stored things away or replaces a whole list of them, though it can
+   * be undone: a removal, a reset, a merge, a sheet saved anew. The MCP server marks such
+   * a tool destructive, so that a client may ask the person first. What cannot be undone
+   * (risk "high") always is, and need not say so.
+   */
+  destructive?: boolean;
   /** The arguments, checked before anything reaches the database. */
   input: Input;
   /** The function in the database's ops schema that runs it: ops.<rpc>(actor, args). */
@@ -54,6 +61,7 @@ export type OpDefinition<Input extends z.ZodObject = z.ZodObject> = {
 
 export type Op<Input extends z.ZodObject = z.ZodObject> = Readonly<
   OpDefinition<Input> & {
+    destructive: boolean;
     /** The MCP tool name: the words joined by "_", "attendance_set". */
     toolName: string;
     /** The CLI words, two or three, with "_" written as "-": ["attendance", "set"]. */
@@ -66,7 +74,7 @@ export type OpCommand = readonly [string, string] | readonly [string, string, st
 
 const NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$/;
 const RPC = /^[a-z][a-z0-9_]*$/;
-const CAPABILITY = /^[a-z][a-z0-9_]*:(read|write|decide|assign|revert)$/;
+const CAPABILITY = /^[a-z][a-z0-9_]*:(read|write)$/;
 
 /** Checks an operation's definition and adds the names the CLI and MCP use for it. */
 export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Input>): Op<Input> {
@@ -82,11 +90,17 @@ export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Inp
   }
   if (!CAPABILITY.test(definition.capability)) {
     throw new Error(
-      `Operation ${definition.name}: capability "${definition.capability}" must look like "area:read".`,
+      `Operation ${definition.name}: capability "${definition.capability}" must look like "area:read" or "area:write".`,
     );
   }
   if (definition.risk === "read" && !definition.capability.endsWith(":read")) {
     throw new Error(`Operation ${definition.name} reads, so its capability must end in ":read".`);
+  }
+  if (definition.risk === "read" && definition.destructive) {
+    throw new Error(`Operation ${definition.name} reads, so it cannot be destructive.`);
+  }
+  if (definition.risk === "high" && definition.destructive === false) {
+    throw new Error(`Operation ${definition.name} is of high risk, so it is destructive.`);
   }
   if (!definition.summary.trim()) {
     throw new Error(`Operation ${definition.name} needs a summary.`);
@@ -104,6 +118,7 @@ export function defineOp<Input extends z.ZodObject>(definition: OpDefinition<Inp
   const words = definition.name.split(".");
   return Object.freeze({
     ...definition,
+    destructive: definition.destructive ?? definition.risk === "high",
     toolName: words.join("_"),
     command: Object.freeze(words.map((word) => word.replaceAll("_", "-"))) as unknown as OpCommand,
   });

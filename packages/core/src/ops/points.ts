@@ -119,6 +119,7 @@ export const pointsOps = [
       "활동 점수 항목 하나를 취소합니다. 회원을 지정하면 해당 회원에게서만, 지정하지 않으면 부여된 전원에게서 취소합니다.",
     capability: "points:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       event: z.uuid().describe("활동 점수 항목의 id. points_summary 내역의 event 값."),
       ...memberSelector,
@@ -137,6 +138,7 @@ export const pointsOps = [
       "지정한 시즌까지 전체 회원의 활동 점수를 0점으로 초기화합니다. 직접 부여한 점수는 삭제하고, 출결과 우수 프로젝트 기록은 유지하되 집계에서 제외합니다. history_undo로 되돌릴 수 있습니다. 전체 회원이 변경되므로 먼저 dry_run으로 대상 시즌과 인원을 제시해야 합니다.",
     capability: "points:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       through: z
         .string()

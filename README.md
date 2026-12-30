@@ -25,14 +25,14 @@ aiku                                   # TUI 실행
 
 ## › 주요 기능
 
-| 기능                   | 설명                                                                                                                                     |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **TUI**                | 인자 없이 `aiku`를 실행하면 전체 화면 인터페이스가 열립니다. 명령 탐색, 자동 완성, 실행 이력을 지원합니다.                               |
-| **집합 단위 연산**     | 회원과 회차를 집합으로 지정하여 단일 명령으로 일괄 처리합니다.                                                                           |
-| **사전 검증(dry run)** | 쓰기 연산은 변경 대상과 변경 행 수를 먼저 출력하고, 확인 후에만 저장합니다.                                                              |
+| 기능                   | 설명                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TUI**                | 인자 없이 `aiku`를 실행하면 전체 화면 인터페이스가 열립니다. 명령 탐색, 자동 완성, 실행 이력을 지원합니다.                                                                  |
+| **집합 단위 연산**     | 회원과 회차를 집합으로 지정하여 단일 명령으로 일괄 처리합니다.                                                                                                              |
+| **사전 검증(dry run)** | 쓰기 연산은 변경 대상과 변경 행 수를 먼저 출력하고, 확인 후에만 저장합니다.                                                                                                 |
 | **배치 단위 롤백**     | 각 쓰기는 하나의 배치로 기록되며 `aiku history undo`로 롤백합니다. `history clear`, `calendar renew`, `signups reject`, `roots transfer`는 예외로 롤백을 지원하지 않습니다. |
-| **권한 검증**          | 모든 연산의 권한은 데이터베이스에서 검증합니다.                                                                                          |
-| **자동화**             | JSON 출력(`--json`)과 오류 유형별 종료 코드를 제공합니다.                                                                                |
+| **권한 검증**          | 모든 연산의 권한은 데이터베이스에서 검증합니다.                                                                                                                             |
+| **자동화**             | JSON 출력(`--json`)과 오류 유형별 종료 코드를 제공합니다.                                                                                                                   |
 
 ## › 화면
 
@@ -126,7 +126,7 @@ aiku history undo --batch <id>                                       # 배치 �
 | `program`            | `deepintodeep`, `momentum`, `seminar`, `networkingday`, `aikuthon`, `conference`                                                                                                                                                   |
 | `status`             | `present`, `late`, `excused_late`, `absent`, `excused_absent`                                                                                                                                                                      |
 | `grade`, `set_grade` | `junior`, `senior`, `active_ob`, `ob`                                                                                                                                                                                              |
-| `title` (직책)       | `president`, `vice_president`, `tech`                                                                                                                                                                                              |
+| `title` (직책)       | `president`, `vice_president`, `planning`, `finance`, `external`, `publicity`, `tech`                                                                                                                                              |
 | `track`, `tracks`    | `cv`, `nlp`, `rl`                                                                                                                                                                                                                  |
 | `rule`               | 활동 점수 규칙의 코드. `aiku points rules`로 조회합니다.                                                                                                                                                                           |
 
@@ -190,7 +190,7 @@ aiku talks move --kind seminar --season 27-1 --speaker "홍길동" --to 5       
 
 ### TODO와 캘린더 구독
 
-로그인한 회원 본인에 대한 명령이며, 모든 권한 단계에서 사용할 수 있습니다.
+로그인한 회원 본인에 대한 명령이며, 모든 권한 단계에서 사용할 수 있습니다. 캘린더 구독 주소는 Dashboard를 이용하는 주니어, 시니어, 활동 OB에게만 제공됩니다.
 
 ```sh
 aiku todo list          # 발표자료 미등록 발표, 7일 이내의 출석 대상 일정
@@ -222,16 +222,16 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 
 명령과 연산은 일대일로 대응합니다. `points.at_risk` 연산은 CLI에서 `aiku points at-risk`, MCP에서 `points_at_risk` 도구로 제공됩니다.
 
-| 영역            | 연산                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add` `generations.handover`, `signups.list` `signups.approve` `signups.reject`, `access.list` `access.set` `roots.transfer`                                                                                                                                                                                                       |
-| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.take` `attendance.set` `attendance.clear`                                                                                                                                                                           |
-| 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                                                                                                  |
-| 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                                                                                                                                                |
-| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                                                                                                                                |
+| 영역            | 연산                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add` `generations.handover`, `signups.list` `signups.approve` `signups.reject`, `access.list` `access.set` `roots.transfer`                                                                                                    |
+| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.take` `attendance.set` `attendance.clear`                                                                                                                                                                                               |
+| 발표와 일정표   | `schedule.get` `schedule.set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                                                                                                                      |
+| 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                                                                                                                                                                    |
+| 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                                                                                                                                                    |
 | 사이트          | `publications.list` `publications.stats` `publications.add` `publications.update` `publications.remove`, `news.list` `news.add` `news.update` `news.remove`, `recruitment.current` `recruitments.list` `recruitments.add` `recruitments.update` `recruitments.remove`, `aikuthons.list` `aikuthons.add` `aikuthons.update` `aikuthons.awards_set` `aikuthons.organizers_set` `aikuthons.remove` |
-| 기록과 현황     | `history.list` `history.undo` `history.clear`, `overview.stats`                                                                                                                                                                                                                                                                                                                               |
-| 본인            | `todo.list`, `calendar.link` `calendar.renew`                                                                                                                                                                                                                                                                                                                               |
+| 기록과 현황     | `history.list` `history.undo` `history.clear`, `overview.stats`                                                                                                                                                                                                                                                                                                                                 |
+| 본인            | `todo.list`, `calendar.link` `calendar.renew`                                                                                                                                                                                                                                                                                                                                                   |
 
 ### 대상 지정
 
@@ -253,13 +253,13 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 
 각 연산은 데이터베이스의 동명 함수(예: `ops.members_find`)로 실행되며, 해당 함수가 요청한 회원의 권한을 검증합니다. 권한 단계는 다음과 같습니다.
 
-| 단계             | 대상                     | 범위                                                                                                                                                   |
-| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **루트**         | 별도로 지정된 회원       | 전체 권한. 직책 변경의 영향을 받지 않습니다.                                                                                                           |
-| **회장단**       | 현재 기수의 회장, 부회장 | 변경 기록 전체 삭제와 루트 이전을 제외한 전체 권한. `access.set`으로 직책이 없는 회원에게도 현재 기수 동안 배정할 수 있습니다. |
-| **기술학술부장** | 현재 기수의 기술학술부장 | 회원 정보를 제외한 전체 권한. 개인 기록(활동 점수, 출석, 프로필, 계정 연결, 학번, 변경 기록)에는 접근할 수 없고, 명단, 직책, 기수는 조회만 가능합니다. |
-| **리크루팅** | 차기 기수의 회장, 부회장, 기술학술부장. 차기 기수가 명단에 추가되기 전까지는 이전 기수의 동일 직책 포함 | 학회원 권한과 리크루팅 회차의 조회 및 변경. `access.set`으로 다른 회원에게도 현재 기수 동안 배정할 수 있습니다. |
-| **학회원**       | 명단에 등록된 회원       | 본인 정보(`me`)의 조회와 변경, 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 리크루팅 일정, 논문, 소식, 태그, 캘린더)의 조회                                        |
+| 단계             | 대상                                                                                                    | 범위                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **루트**         | 별도로 지정된 회원                                                                                      | 전체 권한. 직책 변경의 영향을 받지 않습니다.                                                                                                           |
+| **회장단**       | 현재 기수의 회장, 부회장                                                                                | 변경 기록 전체 삭제와 루트 이전을 제외한 전체 권한. `access.set`으로 직책이 없는 회원에게도 현재 기수 동안 배정할 수 있습니다.                         |
+| **기술학술부장** | 현재 기수의 기술학술부장                                                                                | 회원 정보를 제외한 전체 권한. 개인 기록(활동 점수, 출석, 프로필, 계정 연결, 학번, 변경 기록)에는 접근할 수 없고, 명단, 직책, 기수는 조회만 가능합니다. |
+| **리크루팅**     | 차기 기수의 회장, 부회장, 기술학술부장. 차기 기수가 명단에 추가되기 전까지는 이전 기수의 동일 직책 포함 | 학회원 권한과 리크루팅 회차의 조회 및 변경. `access.set`으로 다른 회원에게도 현재 기수 동안 배정할 수 있습니다.                                        |
+| **학회원**       | 명단에 등록된 회원                                                                                      | 본인의 TODO와 캘린더 구독 주소(`me`)의 조회와 재발급, 공개 정보(시즌, 세션, 프로젝트, AIKUTHON, 리크루팅 일정, 논문, 소식, 태그, 캘린더)의 조회        |
 
 현재 기수 임원의 권한은 차기 기수의 권한 전환일에 종료됩니다. 전환일은 차기 기수의 첫 시즌 시작일이며 `generations.handover`로 변경할 수 있습니다. 그 외 부서장(기획, 재정총무, 대외협력, 홍보전략) 직책에는 별도 권한이 없습니다.
 

@@ -176,6 +176,7 @@ export const calendarWriteOps = [
       "선택한 일정을 삭제합니다. 해당 일정의 출결과 발표(발표자료 포함)도 함께 삭제되므로 먼저 dry_run으로 삭제되는 건수를 제시해야 합니다.",
     capability: "sessions:write",
     risk: "low",
+    destructive: true,
     input: z.object({ ...sessionSelector, dry_run: dryRun }),
     rpc: rpc("sessions_remove"),
     examples: ["aiku sessions remove --season 26-2 --kind seminar --numbers 9,10 --dry-run"],
@@ -184,7 +185,7 @@ export const calendarWriteOps = [
   defineOp({
     name: "attendance.set",
     summary:
-      "선택한 일정에서 선택한 회원의 출결을 동일한 상태로 일괄 기록하고, 일정별로 회원의 변경 전후 상태를 반환합니다. OB는 출결 대상이 아닙니다.",
+      "선택한 일정에서 선택한 회원의 출결을 동일한 상태로 일괄 기록하고, 일정별로 회원의 변경 전후 상태를 반환합니다. 일정 당시의 등급을 기준으로 출결 대상이 아닌 회원이 포함되면 거부하며, 진행 예정인 일정에는 excused_absent와 excused_late만 기록할 수 있습니다.",
     capability: "attendance:write",
     risk: "low",
     input: z.object({
@@ -215,6 +216,7 @@ export const calendarWriteOps = [
       "일정 하나의 출석부를 일괄 기록합니다. 출석하지 않은 회원만 상태별로 지정하면 나머지 대상자 전원을 출석으로 기록하며, 기존 기록은 새 출석부로 대체합니다. 대상자는 주니어와 시니어이며, 일정 당시의 등급을 기준으로 DeepIntoDeep, Junior Momentum, JUNIORTHON은 주니어만, Senior Momentum은 시니어만 포함합니다. 진행 예정인 일정에는 인정결석과 인정 지각만 미리 기록할 수 있고, 나머지는 미기록으로 남습니다. 결과의 totals는 상태별 인원, changed는 변경된 회원입니다.",
     capability: "attendance:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       ...oneSession,
       absent: marked("무단결석한"),
@@ -247,6 +249,7 @@ export const calendarWriteOps = [
     summary: "선택한 일정에서 선택한 회원의 출결 기록을 삭제하여 미기록 상태로 변경합니다.",
     capability: "attendance:write",
     risk: "low",
+    destructive: true,
     input: z.object({ ...sessionSelector, ...memberSelector, dry_run: dryRun }),
     rpc: rpc("attendance_clear"),
     examples: ["aiku attendance clear --season 26-2 --kind seminar --numbers 3,4 --generation 9"],

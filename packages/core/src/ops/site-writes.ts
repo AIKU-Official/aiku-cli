@@ -244,6 +244,7 @@ export const siteWriteOps = [
     summary: "소식을 삭제합니다. 복수 항목을 일괄 삭제할 수 있습니다.",
     capability: "news:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       news: list("삭제할 소식 id 목록. news_list로 조회합니다."),
       dry_run: dryRun,
@@ -294,9 +295,11 @@ export const siteWriteOps = [
   }),
   defineOp({
     name: "recruitments.remove",
-    summary: "리크루팅 회차를 삭제합니다. 홈과 Contact의 안내와 지정된 차기 기수의 직책도 함께 제거됩니다. 차기 직책이 지정된 회차는 회장단만 삭제할 수 있습니다.",
+    summary:
+      "리크루팅 회차를 삭제합니다. 홈과 Contact의 안내와 지정된 차기 기수의 직책도 함께 제거됩니다. 차기 직책이 지정된 회차는 회장단만 삭제할 수 있습니다.",
     capability: "recruitments:write",
     risk: "low",
+    destructive: true,
     input: z.object({ generation: recruitingGeneration, dry_run: dryRun }),
     rpc: rpc("recruitments_remove"),
     examples: ["aiku recruitments remove --generation 10"],
@@ -337,7 +340,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.add",
     summary:
-      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다. 포스터와 로고는 사이트에서 등록합니다.",
+      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({ ...aikuthonFields, dry_run: dryRun }),
@@ -364,6 +367,7 @@ export const siteWriteOps = [
       "AIKUTHON의 수상팀 하나와 팀원을 지정합니다. members와 guests가 기존 팀원 전체를 대체하며, 해당 순위에 팀이 없으면 생성합니다. 한 순위에 복수 팀이 수상한 경우 add로 팀을 추가하고, 수정할 때는 team으로 대상 팀을 지정합니다. 상 이름은 prize로 지정합니다. 명단에 없는 참가자는 guests로 지정하며, 이름만 저장하고 unlinked로 반환합니다.",
     capability: "aikuthons:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       aikuthon: aikuthonRef,
       rank: z
@@ -411,6 +415,7 @@ export const siteWriteOps = [
       "AIKUTHON 운영진을 지정합니다. members와 guests가 기존 운영진 전체를 대체하며, members에 빈 목록 []을 지정하면 모두 삭제합니다. 명단에 없는 사람은 guests로 지정하며 이름만 저장합니다.",
     capability: "aikuthons:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       aikuthon: aikuthonRef,
       members: replacement(
@@ -429,6 +434,7 @@ export const siteWriteOps = [
       "AIKUTHON을 수상팀, 운영진, 트랙, 공동 주최, 후원, 태그 연결과 함께 삭제합니다. 캘린더 일정은 유지됩니다.",
     capability: "aikuthons:write",
     risk: "low",
+    destructive: true,
     input: z.object({ aikuthon: aikuthonRef, dry_run: dryRun }),
     rpc: rpc("aikuthons_remove"),
     examples: ["aiku aikuthons remove --aikuthon 13 --dry-run"],

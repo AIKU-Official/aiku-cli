@@ -7,6 +7,7 @@ import {
   list,
   number,
   PROGRAMS,
+  replacement,
   rpc,
   season,
   SEASONS,
@@ -80,7 +81,9 @@ const projectFields = {
     .describe(
       "우수 프로젝트 등수: 1, 2, 3. null은 등수를 삭제합니다. 등수는 참여자의 활동 점수에 반영되므로 활동 점수 권한(회장단)이 필요합니다.",
     ),
-  leaders: list("참여자 중 리더의 이름 목록. 기존 리더 전체를 대체합니다.").optional(),
+  leaders: list(
+    "참여자 중 팀장의 이름 목록. 기존 팀장 전체를 대체하며, 한 명 이상 지정해야 합니다.",
+  ).optional(),
 };
 
 /** Talks of program sessions, projects and field tags, written by officers. */
@@ -161,6 +164,7 @@ export const contentWriteOps = [
     summary: "발표를 삭제합니다. 발표자료가 있는 발표는 force를 지정해야 합니다.",
     capability: "sessions:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       talk: z.uuid().optional().describe("삭제할 발표 id."),
       talks: ids("삭제할 발표 id 목록. talks_list로 조회합니다.").optional(),
@@ -173,7 +177,7 @@ export const contentWriteOps = [
   }),
   defineOp({
     name: "talks.files_add",
-    summary: `발표에 발표자료(PDF)를 추가합니다. 발표당 최대 5개. ${UPLOAD_STEPS}`,
+    summary: `발표에 발표자료(PDF)를 추가합니다. 발표당 최대 5개까지 추가할 수 있으며, 발표자가 사이트에서 직접 등록할 때는 1개로 제한됩니다. ${UPLOAD_STEPS}`,
     capability: "sessions:write",
     risk: "low",
     input: z.object({
@@ -195,6 +199,7 @@ export const contentWriteOps = [
       "발표에서 발표자료를 제거합니다. 파일은 talks_list의 files에 포함된 id 또는 이름으로 지정합니다. 파일은 야간 저장소 정리 작업에서 삭제되며, 제거 후 하루 이내에는 history_undo로 되돌릴 수 있습니다.",
     capability: "sessions:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       talk: z.uuid().describe("발표 id. talks_list로 조회합니다."),
       files: list("제거할 파일의 id 또는 이름 목록. 이름이 중복되면 id로 지정합니다."),
@@ -209,6 +214,7 @@ export const contentWriteOps = [
     summary: `프로젝트의 발표자료(PDF)와 사진을 변경합니다. presentation은 발표자료를 교체하고(null은 삭제), images_add는 사진을 추가하며, images_remove는 projects_get의 image_paths에 포함된 사진을 제거합니다. ${UPLOAD_STEPS}`,
     capability: "projects:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       project: z.uuid().describe("프로젝트 id. projects_list로 조회합니다."),
       presentation: uploadItem(
@@ -244,7 +250,7 @@ export const contentWriteOps = [
   defineOp({
     name: "projects.add",
     summary:
-      "프로젝트를 추가합니다. 시즌, 제목, 소개, 링크, 참여자(members, guests), 리더, 태그, 등수를 지정합니다. 발표자료와 사진은 생성 후 projects_files_set으로 업로드합니다.",
+      "프로젝트를 추가합니다. 시즌, 제목, 소개, 링크, 참여자(members, guests), 팀장, 태그, 등수를 지정합니다. 발표자료와 사진은 생성 후 projects_files_set으로 업로드합니다.",
     capability: "projects:write",
     risk: "low",
     input: z.object({
@@ -265,7 +271,7 @@ export const contentWriteOps = [
       'aiku projects add --season 26-1 --title "프로젝트 제목" --members "홍길동, 김철수" --leaders "홍길동" --tags nlp,llm',
     ],
     requests: [
-      "26-1 프로젝트 추가: 제목 X, 참여자 홍길동(리더), 김철수, 태그 NLP, LLM",
+      "26-1 프로젝트 추가: 제목 X, 참여자 홍길동(팀장), 김철수, 태그 NLP, LLM",
       "YBIGTA 참가자 홍길동도 넣어서 프로젝트 등록해줘",
     ],
   }),
@@ -286,7 +292,7 @@ export const contentWriteOps = [
       title: z.string().min(1).optional().describe("새 제목."),
       ...projectFields,
       members: list(
-        "새 참여자(회원) 목록. guests와 함께 기존 참여자 전체를 대체합니다. 유지되는 참여자의 리더 지정은 변경하지 않습니다.",
+        "새 참여자(회원) 목록. guests와 함께 기존 참여자 전체를 대체합니다. 유지되는 참여자의 팀장 지정은 변경하지 않습니다.",
       ).optional(),
       guests: list(
         "새 참여자 중 명단에 없는 사람의 이름 목록. members와 함께 기존 참여자 전체를 대체합니다.",
@@ -296,7 +302,9 @@ export const contentWriteOps = [
       remove_members: list(
         "제거할 참여자의 이름 또는 id 목록. 명단에 없는 참여자도 지정할 수 있습니다.",
       ).optional(),
-      tags: list("새 태그 목록. 기존 태그 전체를 대체합니다.").optional(),
+      tags: replacement(
+        "새 태그 목록. 기존 태그 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
+      ).optional(),
       add_tags: list("추가할 태그 목록. 존재하지 않는 이름은 새 태그로 생성합니다.").optional(),
       remove_tags: list("제거할 태그 목록.").optional(),
       dry_run: dryRun,
@@ -318,6 +326,7 @@ export const contentWriteOps = [
       "프로젝트를 참여자, 태그 연결과 함께 삭제합니다. 발표자료 또는 사진이 있으면 force가, 등수가 있으면 활동 점수 권한(회장단)이 필요합니다.",
     capability: "projects:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       project: z.uuid().optional().describe("삭제할 프로젝트 id."),
       projects: ids("삭제할 프로젝트 id 목록. projects_list로 조회합니다.").optional(),
@@ -366,6 +375,7 @@ export const contentWriteOps = [
       "복수 태그를 하나로 통합합니다. 프로젝트, AIKUTHON, 트랙, 발표의 연결을 into로 이전하고 기존 태그는 삭제합니다. into가 존재하지 않으면 생성합니다.",
     capability: "tags:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       tags: list("통합 후 삭제할 태그의 이름, 약어 또는 id 목록."),
       into: z
@@ -384,6 +394,7 @@ export const contentWriteOps = [
       "태그를 삭제합니다. 프로젝트 또는 AIKUTHON에서 사용 중인 태그는 force를 지정해야 연결과 함께 삭제합니다. 발표 트랙으로 사용 중인 태그는 삭제할 수 없으며 tags_merge로 통합합니다.",
     capability: "tags:write",
     risk: "low",
+    destructive: true,
     input: z.object({
       tags: list("삭제할 태그의 이름, 약어 또는 id 목록."),
       force,

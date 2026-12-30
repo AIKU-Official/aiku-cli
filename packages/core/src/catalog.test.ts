@@ -93,6 +93,9 @@ describe("the words of a command", () => {
   });
 });
 
+/** An operation's arguments by name, whichever operation it is. */
+type Shape = Record<string, z.ZodType | undefined>;
+
 describe("catalog", () => {
   it("marks every write with a write capability, a risk and a dry run", () => {
     expect(catalog.length).toBeGreaterThan(0);
@@ -132,6 +135,58 @@ describe("catalog", () => {
       expect(op.summary).toContain("되돌릴 수 없습니다");
       expect(op.summary).toContain("동의했을 때만");
     }
+  });
+
+  it("says which writes take stored things away or replace a whole list", () => {
+    const destructive = catalog.filter((op) => op.destructive).map((op) => op.name);
+    expect(destructive.sort()).toEqual([
+      "aikuthons.awards_set",
+      "aikuthons.organizers_set",
+      "aikuthons.remove",
+      "attendance.clear",
+      "attendance.take",
+      "calendar.renew",
+      "history.clear",
+      "history.undo",
+      "members.remove",
+      "news.remove",
+      "points.remove",
+      "points.reset",
+      "positions.remove",
+      "projects.files_set",
+      "projects.remove",
+      "publications.remove",
+      "recruitments.remove",
+      "roots.transfer",
+      "sessions.remove",
+      "signups.reject",
+      "tags.merge",
+      "tags.remove",
+      "talks.files_remove",
+      "talks.remove",
+    ]);
+    // A name that says so is never left out, whatever is added later.
+    for (const op of catalog.filter((one) => one.risk !== "read")) {
+      if (/[._](remove|clear|reset|renew|reject|merge|undo)$/.test(op.name)) {
+        expect(op.destructive, op.name).toBe(true);
+      }
+    }
+  });
+
+  it("chooses the founding generation, 0, as any other", () => {
+    for (const op of catalog) {
+      const field = (op.input.shape as Shape).generation;
+      // A round recruits, and a handover seats, a generation after another: never the 0th.
+      if (!field || /^(recruitments\.|generations\.handover)/.test(op.name)) continue;
+      expect(field.safeParse(0).success, op.name).toBe(true);
+      expect(field.safeParse(-1).success, op.name).toBe(false);
+    }
+  });
+
+  it("clears a project's tags with an empty list, but keeps a leader", () => {
+    const shape = catalog.find((op) => op.name === "projects.update")!.input.shape as Shape;
+    expect(shape.tags!.safeParse([]).success).toBe(true);
+    expect(shape.leaders!.safeParse([]).success).toBe(false);
   });
 
   it("lets every member see to their own things, whom no argument can name", () => {

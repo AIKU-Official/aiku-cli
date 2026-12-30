@@ -36,8 +36,19 @@ describe("defineOp", () => {
     expect(() => defineOp({ ...sample, name: "attendance..set" })).toThrow(/area.action/);
     expect(() => defineOp({ ...sample, rpc: "ops.attendance; drop" })).toThrow(/rpc/);
     expect(() => defineOp({ ...sample, capability: "attendance" })).toThrow(/capability/);
+    expect(() => defineOp({ ...sample, capability: "attendance:decide" })).toThrow(/capability/);
     expect(() => defineOp({ ...sample, risk: "read" })).toThrow(/:read/);
     expect(() => defineOp({ ...sample, summary: " " })).toThrow(/summary/);
+  });
+
+  it("is destructive when it says so, always at high risk, and never when it reads", () => {
+    expect(defineOp(sample).destructive).toBe(false);
+    expect(defineOp({ ...sample, destructive: true }).destructive).toBe(true);
+    expect(defineOp({ ...sample, risk: "high" }).destructive).toBe(true);
+    expect(() => defineOp({ ...sample, risk: "high", destructive: false })).toThrow(/high/);
+    expect(() =>
+      defineOp({ ...sample, risk: "read", capability: "attendance:read", destructive: true }),
+    ).toThrow(/cannot be destructive/);
   });
 
   it("takes uploads only in its own arguments, and only for a write", () => {
