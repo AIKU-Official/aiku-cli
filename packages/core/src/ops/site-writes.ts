@@ -310,7 +310,7 @@ export const siteWriteOps = [
   defineOp({
     name: "seasons.add",
     summary:
-      "시즌을 미리 생성합니다. 기간은 시즌 규칙(winter 1-2월, 1 3-6월, summer 7-8월, 2 9-12월)으로 결정됩니다. 이미 존재하는 시즌은 변경하지 않고 결과에 표시합니다.",
+      "시즌을 미리 생성합니다. 기간은 시즌 규칙으로 결정됩니다. winter와 summer는 해당 방학의 OT(kind ot) 날짜에 시작하며, OT를 등록하기 전에는 1월 1일과 7월 1일로 표시됩니다. 1은 3월 1일, 2는 9월 1일에 시작하고, 각 시즌은 다음 시즌 시작 전날에 종료됩니다. 이미 존재하는 시즌은 변경하지 않고 결과에 표시합니다.",
     capability: "seasons:write",
     risk: "low",
     input: z.object({

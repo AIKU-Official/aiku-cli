@@ -67,7 +67,7 @@ export const calendarWriteOps = [
   defineOp({
     name: "sessions.add",
     summary:
-      "한 종류의 일정을 여러 날짜에 일괄 추가합니다. 날짜는 dates로 나열하거나 매주 반복인 경우 from과 weeks로 지정합니다. 회차가 있는 프로그램은 start_number부터 날짜순으로 회차를 부여하고, 그 외 일정은 title을 지정합니다.",
+      "한 종류의 일정을 여러 날짜에 일괄 추가합니다. 날짜는 dates로 나열하거나 매주 반복인 경우 from과 weeks로 지정합니다. 회차가 있는 프로그램은 start_number부터 날짜순으로 회차를 부여하고, 그 외 일정은 title을 지정합니다. OT(kind ot)의 날짜는 그 winter 또는 summer 시즌의 시작일이 되며, 변경된 시즌 기간은 결과의 season_days로 확인할 수 있습니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({
@@ -110,14 +110,14 @@ export const calendarWriteOps = [
     ],
     requests: [
       "2027-03-04부터 매주 목요일 세미나 8주, 1회부터",
-      "27-겨울 시니어 모멘텀 1월 6일, 13일, 20일에 1회부터 추가",
+      "27-겨울 시니어 모멘텀 1월 13일, 20일, 27일에 1회부터 추가",
       "3월 6일 MT 추가",
     ],
   }),
   defineOp({
     name: "sessions.update",
     summary:
-      "선택한 일정을 수정합니다. note와 shift_days는 복수 일정에, date, ends_on, title과 new_kind(회차가 없는 일정), new_number(회차가 있는 프로그램)는 일정 하나에만 적용할 수 있습니다.",
+      "선택한 일정을 수정합니다. note와 shift_days는 복수 일정에, date, ends_on, title과 new_kind(회차가 없는 일정), new_number(회차가 있는 프로그램)는 일정 하나에만 적용할 수 있습니다. OT(kind ot)의 날짜는 그 winter 또는 summer 시즌의 시작일이 되며, 변경된 시즌 기간은 결과의 season_days로 확인할 수 있습니다.",
     capability: "sessions:write",
     risk: "low",
     input: z.object({
