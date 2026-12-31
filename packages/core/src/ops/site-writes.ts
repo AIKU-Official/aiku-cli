@@ -465,4 +465,19 @@ export const siteWriteOps = [
     examples: ["aiku aikuthons remove --aikuthon 13 --dry-run"],
     requests: ["잘못 만든 14회 AIKUTHON 지워줘"],
   }),
+  defineOp({
+    name: "aikuthons.reveal",
+    summary:
+      "AIKUTHON의 주제(과제, 설명, 평가, 대회 페이지, 분야 태그)를 공개합니다. 공개 전에는 aikuthons:write 권한자만 볼 수 있으며, hide를 지정하면 다시 비공개로 전환합니다.",
+    capability: "aikuthons:write",
+    risk: "low",
+    input: z.object({
+      aikuthon: aikuthonRef,
+      hide: z.boolean().optional().describe("true이면 공개를 취소하고 다시 비공개로 전환합니다."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("aikuthons_reveal"),
+    examples: ["aiku aikuthons reveal --aikuthon 15", "aiku aikuthons reveal --aikuthon 15 --hide"],
+    requests: ["15회 주제 공개해줘", "15회 주제 공개 취소해줘"],
+  }),
 ];
