@@ -23,7 +23,7 @@ export const signupOps = [
   defineOp({
     name: "signups.approve",
     summary:
-      "가입 요청을 승인하여 로그인 계정을 학회원과 연결합니다. 본인 확인을 마친 요청만 승인해야 합니다.",
+      "가입 요청을 승인하여 로그인 계정을 학회원과 연결합니다. 본인 확인을 마친 요청만 승인해야 합니다. 루트의 로그인 계정은 루트만 연결할 수 있습니다.",
     capability: "signup_requests:write",
     risk: "low",
     input: z.object({

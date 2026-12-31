@@ -57,13 +57,13 @@ export const rosterWriteOps = [
       set_grade: grade
         .optional()
         .describe(
-          "변경할 등급: junior, senior, active_ob, ob. 지정한 등급은 고정되어(grade_pinned) OB 자동 전환 규칙을 적용하지 않습니다. set_grade_pinned를 지정하면 해당 값을 따릅니다.",
+          "변경할 등급: junior, senior, active_ob, ob. 최신 기수보다 두 기수 이상 앞선 회원에게 junior 또는 senior를 지정하면 등급이 고정되어(grade_pinned) OB로 자동 전환되지 않습니다. set_grade_pinned를 지정하면 해당 값을 따릅니다.",
         ),
       set_grade_pinned: z
         .boolean()
         .optional()
         .describe(
-          "등급 고정 여부. false를 지정하면 OB 자동 전환 규칙(최신 기수보다 두 기수 이상 앞선 회원은 OB)을 적용합니다.",
+          "등급 고정 여부. true를 지정하면 새 기수가 생성되어도 등급이 자동으로 변경되지 않습니다. false를 지정하면 자동 전환 규칙(최신 기수보다 두 기수 이상 앞선 회원은 OB, 새 기수가 생성되면 직전 기수의 주니어는 시니어)을 적용합니다.",
         ),
       set_department: z.string().optional().describe('변경할 학과. ""을 지정하면 값을 비웁니다.'),
       set_name: z
@@ -168,7 +168,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "generations.add",
     summary:
-      "새 기수를 생성합니다. 최신 기수가 되면 두 기수 이상 앞선 회원은 OB로 전환되고 권한은 외부로 변경됩니다. 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(generations.handover)에 전환되므로 미리 생성할 수 있습니다. 전환일이 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 OB 전환 대상과 권한이 종료되는 회원을 제시해야 합니다.",
+      "새 기수를 생성합니다. 최신 기수가 되면 직전 기수의 주니어는 시니어로, 두 기수 이상 앞선 회원은 OB로 전환되고 OB의 권한은 외부로 변경됩니다(등급이 고정된 회원 제외). 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(generations.handover)에 전환되므로 미리 생성할 수 있습니다. 전환일이 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 시니어 전환 대상(promoted_to_senior), OB 전환 대상(retired_to_ob), 권한이 종료되는 회원을 제시해야 합니다.",
     capability: "generations:write",
     risk: "low",
     input: z.object({
