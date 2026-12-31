@@ -169,11 +169,8 @@ const aikuthonFields = {
     .describe(
       '참가 신청 링크. https://로 시작해야 하며 신청 기간과 함께 지정합니다. ""을 지정하면 값을 비웁니다.',
     ),
-  results_on: clearableDate(
-    "결과 발표일. 대회 종료일 이후여야 합니다. 생략하면 대회 종료 시 발표한 것으로 간주합니다.",
-  ),
   announced_until: clearableDate(
-    '안내 종료일. 이 날까지 홈페이지에 결과를 안내합니다. 생략하거나 ""을 지정하면 결과 발표일(없으면 대회 종료일)의 7일 뒤로 간주합니다.',
+    '안내 종료일. 이 날까지 홈페이지에 대회 결과를 안내합니다. 생략하거나 ""을 지정하면 대회 종료일의 7일 뒤로 간주합니다.',
   ),
   tags: replacement(
     "분야 태그 목록. 기존 태그 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
@@ -360,7 +357,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.add",
     summary:
-      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 일정(안내, 참가 신청, 결과 발표), 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다.",
+      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 일정(안내, 참가 신청), 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({ ...aikuthonFields, dry_run: dryRun }),
@@ -373,7 +370,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.update",
     summary:
-      "AIKUTHON의 정보, 일정(안내, 참가 신청, 결과 발표)과 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
+      "AIKUTHON의 정보, 일정(안내, 참가 신청)과 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
     capability: "aikuthons:write",
     risk: "low",
     destructive: true,
@@ -381,7 +378,7 @@ export const siteWriteOps = [
     rpc: rpc("aikuthons_update"),
     examples: [
       'aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"',
-      "aiku aikuthons update --aikuthon 14 --apply-opens-on 2027-02-02 --apply-closes-on 2027-02-15 --apply-url https://forms.gle/example --results-on 2027-02-27",
+      "aiku aikuthons update --aikuthon 14 --apply-opens-on 2027-02-02 --apply-closes-on 2027-02-15 --apply-url https://forms.gle/example",
     ],
     requests: [
       "13회 장소를 고려대 하나스퀘어로 바꿔줘",
