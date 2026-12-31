@@ -30,6 +30,7 @@ export type Database = {
         Args: { p_args: Json; p_id: string }
         Returns: undefined
       }
+      aikuthon_shown: { Args: { p_json: Json }; Returns: Json }
       aikuthon_values: { Args: { p_args: Json }; Returns: Json }
       aikuthons_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       aikuthons_awards_set: {
@@ -42,6 +43,10 @@ export type Database = {
         Returns: Json
       }
       aikuthons_remove: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      aikuthons_reveal: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }

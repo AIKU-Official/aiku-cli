@@ -156,6 +156,22 @@ const aikuthonFields = {
     .describe(
       '공개 대회 페이지의 주소. https://로 시작해야 하며 초대 전용 링크는 지정하지 않습니다. ""을 지정하면 값을 비웁니다.',
     ),
+  announced_from: clearableDate(
+    '안내 시작일. 이 날부터 홈페이지에 대회를 안내합니다. 신청 시작일(없으면 대회 시작일) 이전이어야 합니다. 생략하거나 ""을 지정하면 그 7일 전으로 간주합니다.',
+  ),
+  apply_opens_on: clearableDate(
+    '참가 신청 시작일. apply_closes_on과 함께 지정하며, 신청을 받지 않으면 둘 다 ""으로 비웁니다.',
+  ),
+  apply_closes_on: clearableDate("참가 신청 마감일(23:59까지). 대회 시작일 이전이어야 합니다."),
+  apply_url: z
+    .string()
+    .optional()
+    .describe(
+      '참가 신청 링크. https://로 시작해야 하며 신청 기간과 함께 지정합니다. ""을 지정하면 값을 비웁니다.',
+    ),
+  announced_until: clearableDate(
+    '안내 종료일. 이 날까지 홈페이지에 대회 결과를 안내합니다. 생략하거나 ""을 지정하면 대회 종료일의 7일 뒤로 간주합니다.',
+  ),
   tags: replacement(
     "분야 태그 목록. 기존 태그 전체를 대체합니다. 빈 목록 []은 모두 제거합니다.",
   ).optional(),
@@ -341,7 +357,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.add",
     summary:
-      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다.",
+      "AIKUTHON을 생성합니다. 시즌은 시작일로 결정되며 일정(안내, 참가 신청), 태그, 트랙, 공동 주최, 후원을 함께 지정할 수 있습니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({ ...aikuthonFields, dry_run: dryRun }),
@@ -354,14 +370,21 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.update",
     summary:
-      "AIKUTHON의 정보와 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
+      "AIKUTHON의 정보, 일정(안내, 참가 신청)과 목록(태그, 트랙, 공동 주최, 후원)을 수정합니다. 지정한 항목만 변경합니다.",
     capability: "aikuthons:write",
     risk: "low",
     destructive: true,
     input: z.object({ aikuthon: aikuthonRef, ...aikuthonFields, dry_run: dryRun }),
     rpc: rpc("aikuthons_update"),
-    examples: ['aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"'],
-    requests: ["13회 장소를 고려대 하나스퀘어로 바꿔줘", "13회 후원에 Upstage 넣어줘"],
+    examples: [
+      'aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"',
+      "aiku aikuthons update --aikuthon 14 --apply-opens-on 2027-02-02 --apply-closes-on 2027-02-15 --apply-url https://forms.gle/example",
+    ],
+    requests: [
+      "13회 장소를 고려대 하나스퀘어로 바꿔줘",
+      "13회 후원에 Upstage 넣어줘",
+      "14회 참가 신청은 2월 2일부터 15일까지, 링크는 https://forms.gle/example",
+    ],
   }),
   defineOp({
     name: "aikuthons.awards_set",
@@ -441,5 +464,20 @@ export const siteWriteOps = [
     rpc: rpc("aikuthons_remove"),
     examples: ["aiku aikuthons remove --aikuthon 13 --dry-run"],
     requests: ["잘못 만든 14회 AIKUTHON 지워줘"],
+  }),
+  defineOp({
+    name: "aikuthons.reveal",
+    summary:
+      "AIKUTHON의 주제(과제, 설명, 평가, 대회 페이지, 분야 태그)를 공개합니다. 공개 전에는 aikuthons:write 권한자만 볼 수 있으며, hide를 지정하면 다시 비공개로 전환합니다.",
+    capability: "aikuthons:write",
+    risk: "low",
+    input: z.object({
+      aikuthon: aikuthonRef,
+      hide: z.boolean().optional().describe("true이면 공개를 취소하고 다시 비공개로 전환합니다."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("aikuthons_reveal"),
+    examples: ["aiku aikuthons reveal --aikuthon 15", "aiku aikuthons reveal --aikuthon 15 --hide"],
+    requests: ["15회 주제 공개해줘", "15회 주제 공개 취소해줘"],
   }),
 ];
