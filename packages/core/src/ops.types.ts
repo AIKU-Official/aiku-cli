@@ -33,6 +33,10 @@ export type Database = {
       aikuthon_shown: { Args: { p_json: Json }; Returns: Json }
       aikuthon_values: { Args: { p_args: Json }; Returns: Json }
       aikuthons_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      aikuthons_apply: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       aikuthons_awards_set: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -50,6 +54,14 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      aikuthons_teams: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      aikuthons_teams_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       aikuthons_update: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -64,6 +76,7 @@ export type Database = {
       arg_list: { Args: { p_args: Json; p_key: string }; Returns: string[] }
       arg_numbers: { Args: { p_args: Json; p_key: string }; Returns: number[] }
       arg_numeric: { Args: { p_args: Json; p_key: string }; Returns: number }
+      arg_teams: { Args: { p_args: Json }; Returns: Json }
       arg_text: { Args: { p_args: Json; p_key: string }; Returns: string }
       arg_url: {
         Args: { p_args: Json; p_key: string; p_relative: boolean }
@@ -132,6 +145,20 @@ export type Database = {
         Returns: string
       }
       is_ob: { Args: { p_grade: string }; Returns: boolean }
+      juniorthon_application_json: { Args: { p_application: unknown }; Returns: Json }
+      juniorthon_draft: { Args: { p_aikuthon: string }; Returns: Json }
+      juniorthon_json: { Args: { p_aikuthon: string }; Returns: Json }
+      juniorthon_of: {
+        Args: { p_ref: string }
+        Returns: unknown
+        SetofOptions: {
+          from: "*"
+          to: "aikuthons"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      juniorthon_teams_json: { Args: { p_aikuthon: string }; Returns: Json }
       list_distinct: { Args: { p_items: string[] }; Returns: string[] }
       member_brief: { Args: { p_member: string }; Returns: Json }
       member_conflicts: {

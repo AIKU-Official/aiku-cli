@@ -473,11 +473,97 @@ export const siteWriteOps = [
     risk: "low",
     input: z.object({
       aikuthon: aikuthonRef,
+      part: z
+        .enum(["task", "teams"])
+        .optional()
+        .describe(
+          "공개할 대상: task(주제, 기본값) 또는 teams(JUNIORTHON의 팀). 팀은 aikuthons_teams_set으로 구성한 후 공개합니다.",
+        ),
       hide: z.boolean().optional().describe("true이면 공개를 취소하고 다시 비공개로 전환합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("aikuthons_reveal"),
-    examples: ["aiku aikuthons reveal --aikuthon 15", "aiku aikuthons reveal --aikuthon 15 --hide"],
-    requests: ["15회 주제 공개해줘", "15회 주제 공개 취소해줘"],
+    examples: [
+      "aiku aikuthons reveal --aikuthon 15",
+      "aiku aikuthons reveal --aikuthon 15 --hide",
+      "aiku aikuthons reveal --aikuthon 16 --part teams",
+    ],
+    requests: ["15회 주제 공개해줘", "15회 주제 공개 취소해줘", "주니어톤 팀 공개해줘"],
+  }),
+  defineOp({
+    name: "aikuthons.teams",
+    summary:
+      "JUNIORTHON의 참가 신청과 팀을 조회합니다. aikuthons:write 권한자는 신청자 수(count), 모든 신청(applications: 학년, 전공, 딥러닝 공부, 데이터톤 참가 경험, 실력 점수 skill 0~10)과 팀을 봅니다. 그 밖의 학회원은 본인의 신청(mine)과, 공개된 후의 팀만 봅니다.",
+    capability: "me:read",
+    risk: "read",
+    input: z.object({ aikuthon: aikuthonRef }),
+    rpc: rpc("aikuthons_teams"),
+    examples: ["aiku aikuthons teams --aikuthon 16"],
+    requests: ["주니어톤 신청자 몇 명이야?", "주니어톤 팀 어떻게 짜였어?", "나 주니어톤 신청했나?"],
+  }),
+  defineOp({
+    name: "aikuthons.apply",
+    summary:
+      "본인이 JUNIORTHON에 참가 신청하거나 답변을 수정합니다. 사이트에서 신청을 받는 JUNIORTHON(신청서 링크 apply_url이 없는 대회)의 신청 기간에, 대회 당일 주니어인 학회원만 신청할 수 있습니다. withdraw를 지정하면 신청을 취소하며, 배정된 팀에서도 제외됩니다. 답변은 팀을 실력이 고르게 구성하는 데 사용되며 운영 권한자만 봅니다.",
+    capability: "me:write",
+    risk: "low",
+    input: z.object({
+      aikuthon: aikuthonRef,
+      school_year: z
+        .number()
+        .int()
+        .min(1)
+        .max(4)
+        .optional()
+        .describe("학년: 1, 2, 3, 4(4학년 이상)."),
+      major: z
+        .enum(["ai", "other"])
+        .optional()
+        .describe("전공: ai(AI·컴퓨터 관련) 또는 other(그 외)."),
+      study: z
+        .enum(["none", "course", "project"])
+        .optional()
+        .describe("딥러닝 공부 경험: none(처음), course(수업·강의), project(프로젝트 경험)."),
+      contests: z
+        .enum(["none", "one", "many"])
+        .optional()
+        .describe("데이터톤·Kaggle 참가 경험: none(없음), one(1회), many(2회 이상)."),
+      withdraw: z.boolean().optional().describe("true이면 참가 신청을 취소합니다."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("aikuthons_apply"),
+    examples: [
+      "aiku aikuthons apply --aikuthon 16 --school-year 2 --major ai --study course --contests none",
+      "aiku aikuthons apply --aikuthon 16 --withdraw",
+    ],
+    requests: [
+      "주니어톤 신청할래. 2학년이고 컴퓨터학과, 딥러닝은 수업만 들었고 대회는 처음이야",
+      "주니어톤 신청 취소해줘",
+    ],
+  }),
+  defineOp({
+    name: "aikuthons.teams_set",
+    summary:
+      "JUNIORTHON의 팀을 한꺼번에 지정합니다. draft를 지정하면 참가 신청자로 초안을 구성합니다: 2인 1팀으로, 인원이 홀수이면 3인 팀 하나를 두고, 실력 점수(데이터톤 > 딥러닝 > 학년 > 전공 순으로 반영)가 팀마다 고르게 되도록 짝짓습니다. teams를 지정하면 그대로 저장하며, 빈 목록 []은 모든 팀을 삭제합니다. 기존 팀 전체를 대체합니다. 신청하지 않은 학회원이 팀에 있거나 배정되지 않은 신청자가 있으면 경고합니다. 팀은 aikuthons_reveal(part teams)로 공개하기 전까지 운영 권한자만 봅니다.",
+    capability: "aikuthons:write",
+    risk: "low",
+    destructive: true,
+    input: z.object({
+      aikuthon: aikuthonRef,
+      teams: z
+        .union([z.array(z.array(z.string().min(1)).min(1)), z.string().min(1)])
+        .optional()
+        .describe(
+          '팀마다 회원 이름 또는 id 목록. 문자열로는 팀을 "|"나 줄바꿈으로, 회원을 쉼표로 구분합니다. 예: "홍길동, 김철수 | 이영희, 박민수". 동명이인은 "홍길동(7)" 형식으로 기수를 지정합니다.',
+        ),
+      draft: z.boolean().optional().describe("true이면 참가 신청자로 팀 초안을 구성합니다."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("aikuthons_teams_set"),
+    examples: [
+      "aiku aikuthons teams-set --aikuthon 16 --draft --dry-run",
+      'aiku aikuthons teams-set --aikuthon 16 --teams "홍길동, 김철수 | 이영희, 박민수, 최지우"',
+    ],
+    requests: ["주니어톤 팀 초안 짜줘", "주니어톤 1팀이랑 2팀에서 김철수랑 박민수 바꿔줘"],
   }),
 ];
