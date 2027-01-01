@@ -163,6 +163,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      juniorthon_size_warning: { Args: { p_aikuthon: string }; Returns: string }
       juniorthon_teams_json: { Args: { p_aikuthon: string }; Returns: Json }
       list_distinct: { Args: { p_items: string[] }; Returns: string[] }
       member_brief: { Args: { p_member: string }; Returns: Json }

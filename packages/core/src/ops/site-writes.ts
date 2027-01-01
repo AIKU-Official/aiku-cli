@@ -170,10 +170,10 @@ const aikuthonFields = {
   announced_from: clearableDate(
     '안내 시작일. 이 날부터 홈페이지에 대회를 안내합니다. 신청 시작일(없으면 대회 시작일) 이전이어야 합니다. 생략하거나 ""을 지정하면 그 7일 전으로 간주합니다.',
   ),
-  apply_opens_on: clearableDate(
-    '참가 신청 시작일. apply_closes_on과 함께 지정하며, 신청을 받지 않으면 둘 다 ""으로 비웁니다.',
+  apply_start_day: clearableDate(
+    '참가 신청 시작일. apply_close_day과 함께 지정하며, 신청을 받지 않으면 둘 다 ""으로 비웁니다.',
   ),
-  apply_closes_on: clearableDate("참가 신청 마감일(23:59까지). 대회 시작일 이전이어야 합니다."),
+  apply_close_day: clearableDate("참가 신청 마감일(23:59까지). 대회 시작일 이전이어야 합니다."),
   apply_url: z
     .string()
     .optional()
@@ -393,7 +393,7 @@ export const siteWriteOps = [
     rpc: rpc("aikuthons_update"),
     examples: [
       'aiku aikuthons update --aikuthon 13 --venue "하나스퀘어"',
-      "aiku aikuthons update --aikuthon 14 --apply-opens-on 2027-02-02 --apply-closes-on 2027-02-15 --apply-url https://forms.gle/example",
+      "aiku aikuthons update --aikuthon 14 --apply-start-day 2027-02-02 --apply-close-day 2027-02-15 --apply-url https://forms.gle/example",
     ],
     requests: [
       "13회 장소를 고려대 하나스퀘어로 바꿔줘",
@@ -483,7 +483,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.reveal",
     summary:
-      "AIKUTHON의 주제(과제, 설명, 평가, 대회 페이지, 분야 태그)를 공개합니다. 공개 전에는 aikuthons:write 권한자만 볼 수 있으며, hide를 지정하면 다시 비공개로 전환합니다.",
+      "AIKUTHON의 주제(과제, 설명, 평가, 대회 페이지, 분야 태그) 또는 JUNIORTHON 팀의 공개 시점을 지정합니다. 지정하지 않은 대회는 대회 당일 00:00에 자동으로 공개됩니다(contest_day). when으로 즉시 공개(now)하거나 비공개로 유지(never)할 수 있습니다. 공개 전에는 aikuthons:write 권한자만 볼 수 있습니다.",
     capability: "aikuthons:write",
     risk: "low",
     input: z.object({
@@ -492,23 +492,32 @@ export const siteWriteOps = [
         .enum(["task", "teams"])
         .optional()
         .describe(
-          "공개할 대상: task(주제, 기본값) 또는 teams(JUNIORTHON의 팀). 팀은 aikuthons_teams_set으로 구성한 후 공개합니다.",
+          "공개할 대상: task(주제, 기본값) 또는 teams(JUNIORTHON의 팀). 팀을 즉시 공개하려면 aikuthons_teams_set으로 먼저 구성합니다.",
         ),
-      hide: z.boolean().optional().describe("true이면 공개를 취소하고 다시 비공개로 전환합니다."),
+      when: z
+        .enum(["now", "contest_day", "never"])
+        .optional()
+        .describe(
+          "공개 시점: now(즉시 공개, 기본값), contest_day(대회 당일 00:00에 자동 공개), never(비공개 유지).",
+        ),
       dry_run: dryRun,
     }),
     rpc: rpc("aikuthons_reveal"),
     examples: [
       "aiku aikuthons reveal --aikuthon 15",
-      "aiku aikuthons reveal --aikuthon 15 --hide",
+      "aiku aikuthons reveal --aikuthon 15 --when contest_day",
       "aiku aikuthons reveal --aikuthon 16 --part teams",
     ],
-    requests: ["15회 주제 공개해줘", "15회 주제 공개 취소해줘", "주니어톤 팀 공개해줘"],
+    requests: [
+      "15회 주제 공개해줘",
+      "15회 주제는 대회 당일에 공개되게 해줘",
+      "주니어톤 팀 공개해줘",
+    ],
   }),
   defineOp({
     name: "aikuthons.teams",
     summary:
-      "JUNIORTHON의 참가 신청과 팀을 조회합니다. aikuthons:write 권한자는 신청자 수(count), 모든 신청(applications: 학년, 전공, 딥러닝 공부, 데이터톤 참가 경험, 실력 점수 skill 0~10)과 팀을 봅니다. 그 밖의 학회원은 본인의 신청(mine)과, 공개된 후의 팀만 봅니다.",
+      "JUNIORTHON의 참가 신청과 팀을 조회합니다. aikuthons:write 권한자는 신청자 수(count), 모든 신청(applications: 학년, 전공, 딥러닝 공부, 데이터톤 참가 경험, 실력 점수 skill 0~10)과 팀을 봅니다. 그 밖의 학회원은 본인의 신청(mine)과, 공개된 후의 팀만 봅니다. 본인이 신청 대상(대회 당일 주니어)인지는 may_apply로 반환합니다.",
     capability: "me:read",
     risk: "read",
     input: z.object({ aikuthon: aikuthonRef }),
@@ -559,7 +568,7 @@ export const siteWriteOps = [
   defineOp({
     name: "aikuthons.teams_set",
     summary:
-      "JUNIORTHON의 팀을 한꺼번에 지정합니다. draft를 지정하면 참가 신청자로 초안을 구성합니다: 2인 1팀으로, 인원이 홀수이면 3인 팀 하나를 두고, 실력 점수(데이터톤 > 딥러닝 > 학년 > 전공 순으로 반영)가 팀마다 고르게 되도록 짝짓습니다. teams를 지정하면 그대로 저장하며, 빈 목록 []은 모든 팀을 삭제합니다. 기존 팀 전체를 대체합니다. 신청하지 않은 학회원이 팀에 있거나 배정되지 않은 신청자가 있으면 경고합니다. 팀은 aikuthons_reveal(part teams)로 공개하기 전까지 운영 권한자만 봅니다.",
+      "JUNIORTHON의 팀을 한꺼번에 지정합니다. draft를 지정하면 참가 신청자로 초안을 구성합니다: 대회의 팀 인원(team_size_min, team_size_max. 지정하지 않으면 2명)에 맞추고, 나누어떨어지지 않으면 일부 팀의 인원을 늘리며, 실력 점수(데이터톤 > 딥러닝 > 학년 > 전공 순으로 반영)가 팀마다 고르게 되도록 배정합니다. teams를 지정하면 그대로 저장하며, 빈 목록 []은 모든 팀을 삭제합니다. 기존 팀 전체를 대체합니다. 신청하지 않은 학회원이 팀에 있거나 배정되지 않은 신청자가 있거나 팀 인원이 대회 기준과 다르면 경고합니다. 팀은 대회 당일 공개되며(aikuthons_reveal의 part teams로 변경), 공개 전에는 운영 권한자만 봅니다.",
     capability: "aikuthons:write",
     risk: "low",
     destructive: true,
