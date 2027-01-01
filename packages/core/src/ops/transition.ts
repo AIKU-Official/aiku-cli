@@ -23,7 +23,7 @@ export const transitionOps = [
   defineOp({
     name: "transition.get",
     summary:
-      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions는 방학 시즌과 이어지는 학기 시즌(term)의 정기 활동이며, dates는 일정에 등록된 날짜, draft는 프로그램의 정기 요일로 계산한 초안입니다. days_off는 초안에서 제외한 공휴일과 시험 기간입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
+      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions는 방학 시즌과 이어지는 학기 시즌(term)의 정기 활동이며, dates는 일정에 등록된 날짜, draft는 프로그램의 정기 요일로 계산한 초안, previous_count는 직전 기수의 방학과 학기 시즌에 진행한 횟수의 합계입니다. days_off는 초안에서 제외한 공휴일과 시험 기간입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
     capability: "transition:read",
     risk: "read",
     input: z.object({}),
