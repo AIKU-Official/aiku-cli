@@ -1,15 +1,6 @@
 import { z } from "zod";
 import { defineOp } from "../define-op";
-import {
-  date,
-  dryRun,
-  grade,
-  list,
-  memberSelector,
-  oneMember,
-  positionTitle,
-  rpc,
-} from "../fields";
+import { dryRun, grade, list, memberSelector, oneMember, positionTitle, rpc } from "../fields";
 
 /** The position's generation, so it cannot tell namesakes apart (oneMember does). */
 const positionGeneration = z
@@ -110,7 +101,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.list",
     summary:
-      "한 기수의 조직도(회장, 부회장, 각 부서장과 부원)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수도 지정할 수 있으며, starts_on은 해당 기수에 배정된 권한이 시작되는 날입니다. 권한은 직책이 아니라 access.list로 조회합니다.",
+      "한 기수의 조직도(회장, 부회장, 각 부서장과 부원)를 직책별 담당 회원으로 조회합니다. 기수를 생략하면 현재 기수를 조회합니다. 리크루팅 중인 차기 기수(next_generation)도 지정할 수 있습니다. 직책은 title(회장), code(president:9), generation(9기)으로 반환합니다. shared_rights_day(공동 권한 시작일)은 해당 기수에 배정된 권한이 이전 기수의 권한과 함께 적용되기 시작하는 날, handover_day(권한 전환일)은 해당 기수에 배정된 권한만 적용되기 시작하는 날이며, 정해지지 않은 날짜는 null입니다. 권한은 직책이 아니라 access.list로 조회합니다.",
     capability: "positions:read",
     risk: "read",
     input: z.object({ generation: positionGeneration }),
@@ -121,13 +112,12 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.set",
     summary:
-      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 부원은 여러 명이므로 기존 부원을 유지합니다. 직책 자체에는 권한이 없으며, 회장과 부회장을 지정하면 회장단 권한이, 기술학술부장을 지정하면 기학부장 권한이 해당 기수에 함께 배정되고(access) 해제된 담당자의 해당 권한은 회수됩니다. 배정된 권한은 access.set으로 변경할 수 있습니다. 리크루팅 회차가 등록된 차기 기수의 직책도 미리 지정할 수 있으며, 함께 배정된 권한은 권한 전환일(generations.handover)부터 적용되고 그 전에는 리크루팅 권한이 적용됩니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
+      "회원에게 한 기수의 직책을 지정합니다. 기존 담당자는 해제되며 replaced로 반환합니다(keep_others를 지정하면 유지). 부원은 여러 명이므로 기존 부원을 유지합니다. 직책 자체에는 권한이 없으며, 회장과 부회장을 지정하면 회장단 권한이, 기술학술부장을 지정하면 기술학술부장 권한이 해당 기수에 함께 배정되고(access) 해제된 담당자의 해당 권한은 회수됩니다. 배정된 권한은 access.set으로 변경할 수 있습니다. 다른 기수의 직책은 title에 president:9와 같이 기수를 함께 지정합니다. 차기 기수의 직책도 차기 기수 또는 리크루팅 회차가 등록되어 있으면 미리 지정할 수 있습니다. 차기 기수에 함께 배정된 권한은 공동 권한 시작일(shared_rights_day)부터 현재 기수의 권한과 함께 적용되며, 직책은 권한 전환일(handover_day) 전까지 공개 페이지에 표시되지 않습니다. 직책 변경은 실행하는 회원의 권한에도 영향을 줄 수 있으므로 먼저 dry_run으로 변경 내용을 제시해야 합니다.",
     capability: "positions:write",
     risk: "low",
     input: z.object({
       member: oneMember,
       title: positionTitle,
-      generation: positionGeneration,
       keep_others: z
         .boolean()
         .optional()
@@ -138,12 +128,12 @@ export const rosterWriteOps = [
     }),
     rpc: rpc("positions_set"),
     examples: [
-      'aiku positions set --member "홍길동" --title president --generation 9',
+      'aiku positions set --member "홍길동" --title president:9',
       'aiku positions set --member "김철수" --title tech_lead',
-      'aiku positions set --member "이영희" --title planning_member --generation 9',
+      'aiku positions set --member "이영희" --title planning_member:9',
     ],
     requests: [
-      "9기 회장은 홍길동으로 해줘",
+      "9기 회장은 홍길동으로 지정해줘",
       "김철수를 기술학술부장으로",
       "이영희를 9기 기획집행부원으로",
     ],
@@ -151,24 +141,30 @@ export const rosterWriteOps = [
   defineOp({
     name: "positions.remove",
     summary:
-      "회원의 한 기수 직책을 해제합니다. title을 생략하면 해당 기수의 모든 직책을 해제합니다. 직책과 함께 배정된 권한도 회수되며, access.set으로 배정한 다른 권한은 유지됩니다.",
+      "회원의 한 기수 직책을 해제합니다. 직책의 기수는 title에 vice_president:9와 같이 지정하며, 생략하면 현재 기수입니다. title을 생략하면 generation으로 지정한 기수(생략 시 현재 기수)의 모든 직책을 해제합니다. 직책과 함께 배정된 권한도 회수되며, access.set으로 배정한 다른 권한은 유지됩니다.",
     capability: "positions:write",
     risk: "low",
     destructive: true,
     input: z.object({
       member: oneMember,
       title: positionTitle.optional(),
-      generation: positionGeneration,
+      generation: positionGeneration.describe(
+        "title을 생략하고 한 기수의 모든 직책을 해제할 때 지정하는 기수 번호. 생략 시 현재 기수. title에 지정한 기수와 다른 번호는 거부합니다.",
+      ),
       dry_run: dryRun,
     }),
     rpc: rpc("positions_remove"),
-    examples: ['aiku positions remove --member "홍길동" --title vice_president'],
-    requests: ["홍길동 부회장에서 빼줘"],
+    examples: [
+      'aiku positions remove --member "홍길동" --title vice_president',
+      'aiku positions remove --member "이영희" --title vice_president:9',
+      'aiku positions remove --member "김철수" --generation 9',
+    ],
+    requests: ["홍길동 부회장에서 빼줘", "이영희를 9기 부회장에서 해제해줘"],
   }),
   defineOp({
     name: "generations.add",
     summary:
-      "새 기수를 생성합니다. 최신 기수가 되면 직전 기수의 주니어는 시니어로, 두 기수 이상 앞선 회원은 OB로 전환되고 OB의 권한은 외부로 변경됩니다(등급이 고정된 회원 제외). 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(generations.handover)에 전환되므로 미리 생성할 수 있습니다. 전환일이 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 시니어 전환 대상(promoted_to_senior), OB 전환 대상(retired_to_ob), 권한이 종료되는 회원을 제시해야 합니다.",
+      "새 기수를 생성합니다. 최신 기수가 되면 직전 기수의 주니어는 시니어로, 두 기수 이상 앞선 회원은 OB로 전환되고 OB의 권한은 외부로 변경됩니다(등급이 고정된 회원 제외). 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(handover_day, 최종합격자 발표일의 다음 날)에 전환되므로 미리 생성할 수 있습니다. 최종합격자 발표일이 지정되지 않은 동안 handover_day는 null이며 권한은 전환되지 않습니다. 리크루팅 회차가 없는 기수는 첫 시즌 시작일에 권한이 전환되며, 해당 날짜가 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 시니어 전환 대상(promoted_to_senior), OB 전환 대상(retired_to_ob), 권한이 종료되는 회원을 제시해야 합니다.",
     capability: "generations:write",
     risk: "low",
     input: z.object({
@@ -178,27 +174,5 @@ export const rosterWriteOps = [
     rpc: rpc("generations_add"),
     examples: ["aiku generations add --number 9 --dry-run"],
     requests: ["9기 만들어줘"],
-  }),
-  defineOp({
-    name: "generations.handover",
-    summary:
-      "차기 기수의 권한 전환일을 지정합니다. 이 날짜부터 차기 기수에 배정된 권한이 적용되고, 현재 기수에 배정된 기학부장, 회장단, 리크루팅 권한은 종료됩니다. 지정하지 않으면 차기 기수의 첫 시즌 시작일입니다. 오늘 또는 지난 날짜를 지정하면 즉시 전환되므로 먼저 dry_run으로 결과(in_office, your_access)를 제시해야 합니다. 지정된 날짜는 positions.list의 starts_on으로 조회합니다.",
-    capability: "positions:write",
-    risk: "low",
-    input: z.object({
-      generation: z
-        .number()
-        .int()
-        .min(1)
-        .optional()
-        .describe("차기 기수 번호. 생략 시 현재 기수의 다음 기수."),
-      day: z
-        .union([date, z.literal("")])
-        .describe('권한 전환일(YYYY-MM-DD). ""을 지정하면 첫 시즌 시작일로 되돌립니다.'),
-      dry_run: dryRun,
-    }),
-    rpc: rpc("generations_handover"),
-    examples: ["aiku generations handover --generation 9 --day 2027-01-09"],
-    requests: ["9기 전환일은 1월 9일로 해줘"],
   }),
 ] as const;

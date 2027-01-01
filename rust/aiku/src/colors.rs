@@ -30,7 +30,8 @@ pub const SILVER: Rgb = Rgb(0xc3, 0xcb, 0xd7);
 
 /// The hue of a grade key or a title, as on the site; None for others.
 pub fn tag_color(tag: &str) -> Option<Rgb> {
-    match tag {
+    // A position says whose it is first: 9기 회장.
+    match tag.rsplit(' ').next().unwrap_or(tag) {
         "junior" => Some(SPROUT),
         "senior" => Some(SKY),
         "ob" => Some(SAND),
@@ -144,6 +145,14 @@ mod tests {
         assert_eq!(ansi256(GREEN), 42);
         assert_eq!(ansi256(Rgb(0, 0, 0)), 16);
         assert_eq!(ansi256(Rgb(128, 128, 128)), 244);
+    }
+
+    #[test]
+    fn colours_a_position_of_any_generation() {
+        assert_eq!(tag_color("9기 회장"), Some(AMBER_TAG));
+        assert_eq!(tag_color("8기 부회장"), Some(SILVER));
+        assert_eq!(tag_color("회장"), Some(AMBER_TAG));
+        assert_eq!(tag_color("8기 기술학술부장"), None);
     }
 
     #[test]

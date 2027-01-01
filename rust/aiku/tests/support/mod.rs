@@ -435,8 +435,10 @@ fn run_op(
         }
         "members.roster" => members(),
         "recruitment.current" => json!({
-            "generation": 10, "announce_from": "2027-02-01", "opens": "2027-02-10",
-            "closes": "2027-02-24", "announce_until": "2027-03-03", "apply_url": "https://aiku.kr/apply"
+            "generation": 10, "announced_from": "2027-02-01",
+            "recruiting_start_day": "2027-02-10", "recruiting_close_day": "2027-02-24",
+            "recruiting_final_day": "2027-03-03", "announced_until": "2027-03-03",
+            "apply_url": "https://aiku.kr/apply"
         }),
         "attendance.set" => {
             json!({ "updated": 1, "session": args["session"], "member": "홍길동", "status": args["status"] })

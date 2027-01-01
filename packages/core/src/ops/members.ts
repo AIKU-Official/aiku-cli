@@ -19,7 +19,8 @@ export const membersOps = [
   }),
   defineOp({
     name: "members.get",
-    summary: "회원 한 명의 기수, 학과, 등급, 직책, 계정 연결 여부, 참여 프로젝트를 조회합니다.",
+    summary:
+      "회원 한 명의 기수, 학과, 등급, 기수별 직책, 계정 연결 여부, 참여 프로젝트를 조회합니다.",
     capability: "members:read",
     risk: "read",
     input: z.object({ member, generation }),

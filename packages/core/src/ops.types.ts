@@ -18,6 +18,7 @@ export type Database = {
       access_json: { Args: { p_all: boolean; p_level: string }; Returns: Json }
       access_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       access_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      access_term: { Args: { p_member: string }; Returns: number }
       actor_allowed: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       actor_can: {
         Args: { p_actor: string; p_capability: string }
@@ -96,21 +97,22 @@ export type Database = {
       calendar_link: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       calendar_renew: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       check_member_name: { Args: { p_name: string }; Returns: string }
+      days_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       fail: { Args: { p_code: string; p_detail: string }; Returns: undefined }
       fail_text: { Args: { p_code: string; p_detail: string }; Returns: string }
       file_extension: { Args: { p_name: string }; Returns: string }
       find_run: { Args: { p_kind: string; p_season: string }; Returns: string }
       finish_write: { Args: { p_args: Json; p_result: Json }; Returns: Json }
+      follow_days: {
+        Args: { p_actor: string; p_before: Json; p_generation: number }
+        Returns: Json
+      }
       follow_position: {
         Args: { p_generation: number; p_member: string; p_title: string }
         Returns: undefined
       }
       generation_positions: { Args: { p_generation: string }; Returns: Json }
       generations_add: {
-        Args: { p_actor: string; p_args: Json }
-        Returns: Json
-      }
-      generations_handover: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
@@ -202,9 +204,22 @@ export type Database = {
       points_reset: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_rules: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       points_summary: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      position_json: {
+        Args: { p_number: number; p_title: string }
+        Returns: Json
+      }
+      position_label: {
+        Args: { p_number: number; p_title: string }
+        Returns: string
+      }
+      position_named: {
+        Args: { p_args: Json }
+        Returns: Record<string, unknown>
+      }
       position_title_codes: { Args: never; Returns: Json }
       position_titles: { Args: never; Returns: string[] }
       positions_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      positions_of: { Args: { p_member: string }; Returns: Json }
       positions_remove: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -491,6 +506,10 @@ export type Database = {
       talks_remove: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       talks_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       term_label: { Args: { p_code: string; p_kind: string }; Returns: string }
+      term_state: {
+        Args: { p_actor: string; p_generation: number }
+        Returns: Json
+      }
       terms: {
         Args: never
         Returns: {

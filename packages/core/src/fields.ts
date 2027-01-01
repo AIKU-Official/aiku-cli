@@ -87,26 +87,39 @@ export const attendanceStatus = z
 export const grade = z
   .enum(["junior", "senior", "active_ob", "ob"])
   .describe("등급: junior(주니어), senior(시니어), active_ob(활동 OB), ob(OB).");
+/**
+ * The positions of a generation: the president, the vice president, five departments.
+ * The site's tests compare them with the database's.
+ */
+export const POSITIONS = [
+  "president",
+  "vice_president",
+  "planning_lead",
+  "finance_lead",
+  "relations_lead",
+  "publicity_lead",
+  "tech_lead",
+  "planning_member",
+  "finance_member",
+  "relations_member",
+  "publicity_member",
+  "tech_member",
+] as const;
+/**
+ * A position, and of which generation: president is that of the generation in office,
+ * president:9 that of the 9th. One pattern and not an enum beside it, for the `aiku`
+ * command reads the first text branch of a union and would take nothing but the enum.
+ */
 export const positionTitle = z
-  .enum([
-    "president",
-    "vice_president",
-    "planning_lead",
-    "finance_lead",
-    "relations_lead",
-    "publicity_lead",
-    "tech_lead",
-    "planning_member",
-    "finance_member",
-    "relations_member",
-    "publicity_member",
-    "tech_member",
-  ])
+  .string()
+  .regex(new RegExp(`^(${POSITIONS.join("|")})(:[0-9]{1,3})?$`), {
+    error: `직책은 다음 중 하나여야 하며, 뒤에 기수를 지정할 수 있습니다(예: president:9): ${POSITIONS.join(", ")}.`,
+  })
   .describe(
-    "직책: president(회장), vice_president(부회장), planning_lead(기획집행부장), finance_lead(재정총무부장), relations_lead(대외협력부장), publicity_lead(홍보전략부장), tech_lead(기술학술부장), planning_member(기획집행부원), finance_member(재정총무부원), relations_member(대외협력부원), publicity_member(홍보전략부원), tech_member(기술학술부원).",
+    "직책: president(회장), vice_president(부회장), planning_lead(기획집행부장), finance_lead(재정총무부장), relations_lead(대외협력부장), publicity_lead(홍보전략부장), tech_lead(기술학술부장), planning_member(기획집행부원), finance_member(재정총무부원), relations_member(대외협력부원), publicity_member(홍보전략부원), tech_member(기술학술부원). 기수는 콜론 뒤에 번호로 지정합니다. 예: president:9(9기 회장). 기수를 생략하면 현재 기수의 직책입니다.",
   );
 /** The rights access.set gives, from the foot of the pyramid up. The root's is handed over by the root alone. */
-export const givenAccess = z.enum(["external", "general", "recruiting", "tech", "presidency"]);
+export const givenAccess = z.enum(["external", "general", "tech", "presidency"]);
 
 /** An address on the web, or "" to clear it. Which site it must be on is the database's to check. */
 export const webAddress = (description: string) =>

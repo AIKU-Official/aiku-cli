@@ -262,14 +262,13 @@ fn store(
     })
 }
 
-/// The Korean names of the six access levels. "member" is what a gateway from
+/// The Korean names of the five access levels. "member" is what a gateway from
 /// before them says for "general".
 pub fn level_label(level: &str) -> &str {
     match level {
         "root" => "루트",
         "presidency" => "회장단",
-        "tech" => "기학부장",
-        "recruiting" => "리크루팅",
+        "tech" => "기술학술부장",
         "general" | "member" => "일반",
         "external" => "외부",
         other => other,

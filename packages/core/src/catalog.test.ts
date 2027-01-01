@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { catalog, type Op } from "./index";
+import { catalog, POSITIONS, type Op } from "./index";
 
 const WORD = /^[a-z0-9_-]+$/;
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
@@ -93,6 +93,56 @@ describe("the words of a command", () => {
     );
     expect(input("positions.set").safeParse({ ...seat, title: "회장" }).success).toBe(false);
   });
+
+  it("names a position by its code, with the generation after a colon", () => {
+    expect(POSITIONS).toHaveLength(12);
+    const input = (name: string) => catalog.find((op) => op.name === name)!.input;
+    for (const name of ["positions.set", "positions.remove"]) {
+      const reads = (title: string) => input(name).safeParse({ member: "홍길동", title }).success;
+      for (const code of POSITIONS) expect(reads(code), `${name} ${code}`).toBe(true);
+      for (const title of ["president:9", "president:0", "tech_lead:10"]) {
+        expect(reads(title), `${name} ${title}`).toBe(true);
+      }
+      for (const title of [
+        "next_president",
+        "president:",
+        "president:x",
+        "president:1000",
+        "president:9기",
+        "head:9",
+        "회장",
+      ]) {
+        expect(reads(title), `${name} ${title}`).toBe(false);
+      }
+      // One plain text with a description: the released command refuses whatever is not in
+      // the first text branch of a union.
+      const { properties } = z.toJSONSchema(input(name)) as { properties: Record<string, object> };
+      expect(properties.title, name).toMatchObject({ type: "string" });
+      for (const key of ["enum", "anyOf"]) expect(properties.title, name).not.toHaveProperty(key);
+      for (const code of POSITIONS) {
+        expect((properties.title as { description: string }).description).toContain(`${code}(`);
+      }
+    }
+    // The title alone says whose it is; a generation is for taking away all of its positions.
+    expect(Object.keys(input("positions.set").shape)).not.toContain("generation");
+    const all = { member: "홍길동", generation: 9 };
+    expect(input("positions.remove").parse(all)).toEqual(all);
+  });
+
+  it("gives four rights, asks for five, and has none for recruiting alone", () => {
+    const accepts = (name: string, args: object) =>
+      catalog.find((op) => op.name === name)!.input.safeParse(args).success;
+    const given = ["external", "general", "tech", "presidency"];
+    for (const level of given) {
+      expect(accepts("access.set", { members: "홍길동", level }), level).toBe(true);
+    }
+    for (const level of [...given, "root"]) {
+      expect(accepts("access.list", { level }), level).toBe(true);
+    }
+    expect(accepts("access.set", { members: "홍길동", level: "root" })).toBe(false);
+    expect(accepts("access.set", { members: "홍길동", level: "recruiting" })).toBe(false);
+    expect(accepts("access.list", { level: "recruiting" })).toBe(false);
+  });
 });
 
 /** An operation's arguments by name, whichever operation it is. */
@@ -184,8 +234,8 @@ describe("catalog", () => {
   it("chooses the founding generation, 0, as any other", () => {
     for (const op of catalog) {
       const field = (op.input.shape as Shape).generation;
-      // A round recruits, and a handover seats, a generation after another: never the 0th.
-      if (!field || /^(recruitments\.|generations\.handover)/.test(op.name)) continue;
+      // A round recruits a generation after another: never the 0th.
+      if (!field || op.name.startsWith("recruitments.")) continue;
       expect(field.safeParse(0).success, op.name).toBe(true);
       expect(field.safeParse(-1).success, op.name).toBe(false);
     }
@@ -479,8 +529,63 @@ describe("catalog", () => {
     }
     // A day that others need whole stays whole.
     const { input } = catalog.find((op) => op.name === "recruitments.update")!;
-    expect(input.safeParse({ generation: 10, closes_on: "2027" }).success).toBe(false);
+    expect(input.safeParse({ generation: 10, recruiting_close_day: "2027" }).success).toBe(false);
     expect(input.safeParse({ generation: 10, announced_from: "2027-03" }).success).toBe(false);
+  });
+
+  it("lists the official days, each by its one name", () => {
+    const days = catalog.find((op) => op.name === "days.list")!;
+    expect(days).toMatchObject({ risk: "read", capability: "recruiting:read", rpc: "days_list" });
+    expect(days.input.parse({})).toEqual({});
+    expect(days.input.parse({ generation: 10 })).toEqual({ generation: 10 });
+    for (const code of [
+      "recruiting_start_day",
+      "recruiting_close_day",
+      "recruiting_final_day",
+      "ot_day",
+      "shared_rights_day",
+      "handover_day",
+      "season_start_day",
+    ]) {
+      expect(days.summary).toContain(`${code}(`);
+    }
+  });
+
+  it("enters the days of a round by those names, and never the days that follow from them", () => {
+    const round = {
+      generation: 10,
+      recruiting_start_day: "2027-03-02",
+      recruiting_close_day: "2027-03-09",
+    };
+    const added = { ...round, apply_url: "https://forms.gle/example" };
+    const { input: add } = catalog.find((op) => op.name === "recruitments.add")!;
+    const { input: update } = catalog.find((op) => op.name === "recruitments.update")!;
+    // The final day may come later, and "" takes it back.
+    expect(add.parse(added)).toEqual(added);
+    for (const recruiting_final_day of ["2027-03-16", ""]) {
+      expect(add.safeParse({ ...added, recruiting_final_day }).success).toBe(true);
+      expect(update.safeParse({ generation: 10, recruiting_final_day }).success).toBe(true);
+    }
+    const { recruiting_close_day: _, ...unclosed } = added;
+    expect(add.safeParse(unclosed).success).toBe(false);
+    for (const key of [
+      "opens_on",
+      "closes_on",
+      "results_on",
+      "shared_rights_day",
+      "handover_day",
+    ]) {
+      for (const [input, args] of [
+        [add, added],
+        [update, round],
+      ] as const) {
+        expect(input.safeParse({ ...args, [key]: "2027-03-02" }).error?.issues, key).toMatchObject([
+          { code: "unrecognized_keys", keys: [key] },
+        ]);
+      }
+    }
+    // The handover has no command of its own.
+    expect(catalog.map((op) => op.name)).not.toContain("generations.handover");
   });
 
   it("takes a schedule as rows or as a table of text", () => {
