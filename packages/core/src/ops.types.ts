@@ -115,6 +115,7 @@ export type Database = {
       calendar_link: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       calendar_renew: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       check_member_name: { Args: { p_name: string }; Returns: string }
+      day_label: { Args: { p_day: string }; Returns: string }
       days_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       fail: { Args: { p_code: string; p_detail: string }; Returns: undefined }
       fail_text: { Args: { p_code: string; p_detail: string }; Returns: string }
@@ -560,6 +561,50 @@ export type Database = {
       title_level: { Args: { p_title: string }; Returns: string }
       today: { Args: never; Returns: string }
       todo_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      transition_active_ob_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      transition_draft: {
+        Args: { p_kind: string; p_number: number }
+        Returns: string[]
+      }
+      transition_get: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      transition_hold: {
+        Args: { p_number: number }
+        Returns: unknown
+        SetofOptions: {
+          from: "*"
+          to: "transitions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      transition_json: { Args: { p_number: number }; Returns: Json }
+      transition_leaving: { Args: { p_number: number }; Returns: string[] }
+      transition_members_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      transition_number: { Args: never; Returns: number }
+      transition_open: { Args: never; Returns: number }
+      transition_pending: {
+        Args: { p_number: number }
+        Returns: {
+          label: string
+          place: number
+          step: string
+        }[]
+      }
+      transition_run: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      transition_season: {
+        Args: { p_number: number }
+        Returns: Record<string, unknown>
+      }
+      transition_sessions_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       upcoming_round: {
         Args: { p_number: number }
         Returns: unknown

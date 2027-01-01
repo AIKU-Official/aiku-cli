@@ -134,8 +134,8 @@ export const list = (description: string) =>
   z.union([z.array(z.string().min(1)).min(1), z.string().min(1)]).describe(description);
 
 /** A list that replaces the stored one; an empty list clears it. */
-export const replacement = (description: string) =>
-  z.union([z.array(z.string().min(1)), z.string()]).describe(description);
+export const replacement = (description: string, item: z.ZodString = z.string().min(1)) =>
+  z.union([z.array(item), z.string()]).describe(description);
 
 /**
  * What papers (publications) and awards and notices (news) ask and answer alike. They

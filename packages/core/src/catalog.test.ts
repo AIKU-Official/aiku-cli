@@ -223,6 +223,10 @@ describe("catalog", () => {
       "talks.files_remove",
       "talks.remove",
       "talks.update",
+      "transition.active_ob_set",
+      "transition.members_set",
+      "transition.run",
+      "transition.sessions_set",
     ]);
     // A name that says so is never left out, whatever is added later.
     for (const op of catalog.filter((one) => one.risk !== "read")) {

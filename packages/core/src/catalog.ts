@@ -18,6 +18,7 @@ import { seasonsOps } from "./ops/seasons";
 import { sessionsOps } from "./ops/sessions";
 import { signupOps } from "./ops/signups";
 import { siteWriteOps } from "./ops/site-writes";
+import { transitionOps } from "./ops/transition";
 
 /**
  * Every operation an agent or the aiku command can run, one file per area under
@@ -42,6 +43,7 @@ export const catalog = defineCatalog([
   ...overviewOps,
   ...recruitmentOps,
   ...daysOps,
+  ...transitionOps,
   ...publicationsOps,
   ...siteWriteOps,
   ...historyOps,
