@@ -23,7 +23,7 @@ export const transitionOps = [
   defineOp({
     name: "transition.get",
     summary:
-      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions는 방학 시즌과 이어지는 학기 시즌(term)의 정기 활동이며, dates는 아직 일정에 등록되지 않은 계획, draft는 프로그램의 정기 요일로 계산한 초안, registered_dates는 이미 일정에 등록된 날짜입니다. days_off는 초안에서 제외한 공휴일과 시험 기간입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
+      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions는 방학 시즌과 이어지는 학기 시즌(term)의 정기 활동이며, dates는 일정에 등록된 날짜, draft는 프로그램의 정기 요일로 계산한 초안입니다. days_off는 초안에서 제외한 공휴일과 시험 기간입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
     capability: "transition:read",
     risk: "read",
     input: z.object({}),
@@ -70,7 +70,7 @@ export const transitionOps = [
   defineOp({
     name: "transition.sessions_set",
     summary:
-      "차기 기수의 첫 방학 시즌과 이어지는 학기 시즌에 진행할 정기 활동의 날짜를 프로그램별 계획으로 저장합니다. 해당 프로그램의 계획 전체를 대체하며, 이미 일정에 등록된 회차는 변경하지 않습니다. draft를 지정하면 프로그램의 정기 요일(schedule.meetings_get)에 맞춰 OT 다음 날부터 학기의 기말고사 전까지(미등록 시 개강 후 16주), 일정에 등록된 공휴일과 시험 기간을 제외한 날짜를 저장합니다. from과 count를 함께 지정하면 시작일부터 해당 횟수만큼만 저장합니다. 회차 번호는 transition.run이 방학부터 학기까지 날짜순으로 이어서 부여하며, 그때까지 일정에 표시되지 않습니다. 학기 일정은 나중에 계획하고 transition.run을 다시 실행하여 추가할 수 있습니다. 발표자는 실행 후 schedule.set으로 지정합니다.",
+      "차기 기수의 첫 방학 시즌과 이어지는 학기 시즌에 진행할 정기 활동을 프로그램별로 일괄 등록합니다. 저장 즉시 AIKU 일정에 등록되어 Dashboard, 캘린더 구독, 각 프로그램의 일정표에 표시됩니다. 두 시즌에 있는 해당 프로그램의 날짜 전체를 대체하며, 날짜가 유지되는 회차의 발표와 출결은 유지되고 목록에서 제외된 날짜의 회차는 발표, 출결과 함께 삭제됩니다. 회차 번호는 방학부터 학기까지 날짜순으로 부여합니다. draft를 지정하면 프로그램의 정기 요일(schedule.meetings_get)에 맞춰 OT 다음 날부터 학기의 기말고사 전까지(미등록 시 개강 후 16주), 일정에 등록된 공휴일과 시험 기간을 제외한 날짜를 등록합니다. from과 count를 함께 지정하면 시작일부터 해당 횟수만큼만 등록합니다. 발표자는 schedule.set으로 지정합니다.",
     capability: "transition:write",
     risk: "low",
     destructive: true,
@@ -86,14 +86,14 @@ export const transitionOps = [
         "해당 프로그램의 전체 날짜 목록(YYYY-MM-DD). 빈 목록 []을 지정하면 비웁니다.",
         date,
       ).optional(),
-      draft: z.boolean().optional().describe("정기 요일로 계산한 초안을 저장합니다."),
+      draft: z.boolean().optional().describe("정기 요일로 계산한 초안을 등록합니다."),
       from: date.optional().describe("초안의 시작일(YYYY-MM-DD). draft와 함께 지정합니다."),
       count: z
         .number()
         .int()
         .min(1)
         .optional()
-        .describe("초안에서 저장할 횟수. 생략 시 전체. draft와 함께 지정합니다."),
+        .describe("초안에서 등록할 횟수. 생략 시 전체. draft와 함께 지정합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("transition_sessions_set"),
@@ -111,13 +111,13 @@ export const transitionOps = [
   defineOp({
     name: "transition.run",
     summary:
-      "저장된 계획으로 기수 전환을 실행합니다. 차기 기수 생성, 신입 회원 등록, 프로그램별 정기 활동 일정 등록을 순서대로 진행합니다. 최종합격자 발표일(recruiting_final_day)부터 실행할 수 있으며, 등록된 회원과 일정은 즉시 사이트에 표시됩니다. 전환 전체를 한 번에 되돌릴 수 없으므로 먼저 dry_run과 transition.get으로 실행할 단계를 제시하고 확인을 받아야 합니다. step을 지정하면 해당 단계만 실행하며, 단계마다 전부 저장되거나 전혀 저장되지 않습니다. 중단된 경우 다시 실행하면 남은 단계만 진행합니다. 권한과 등급은 이 연산이 아니라 각각 권한 전환일과 시즌 시작일에 자동으로 변경됩니다.",
+      "저장된 계획으로 기수 전환을 실행합니다. 차기 기수 생성과 신입 회원 등록을 순서대로 진행합니다. 최종합격자 발표일(recruiting_final_day)부터 실행할 수 있으며, 등록된 회원은 즉시 사이트에 표시됩니다. 전환 전체를 한 번에 되돌릴 수 없으므로 먼저 dry_run과 transition.get으로 실행할 단계를 제시하고 확인을 받아야 합니다. step을 지정하면 해당 단계만 실행하며, 단계마다 전부 저장되거나 전혀 저장되지 않습니다. 중단된 경우 다시 실행하면 남은 단계만 진행합니다. 권한과 등급은 이 연산이 아니라 각각 권한 전환일과 시즌 시작일에 자동으로 변경됩니다.",
     capability: "transition:write",
     risk: "low",
     destructive: true,
     input: z.object({
       step: z
-        .enum(["generation", "members", "deepintodeep", "juniormomentum", "momentum", "seminar"])
+        .enum(["generation", "members"])
         .optional()
         .describe("실행할 단계. 생략 시 남은 단계를 모두 실행합니다."),
       dry_run: dryRun,

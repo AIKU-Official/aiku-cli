@@ -113,6 +113,7 @@ export type Database = {
       }
       calendar_address: { Args: { p_key: string }; Returns: Json }
       calendar_link: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      calendar_list: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       calendar_renew: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       check_member_name: { Args: { p_name: string }; Returns: string }
       day_label: { Args: { p_day: string }; Returns: string }
@@ -167,6 +168,7 @@ export type Database = {
       }
       juniorthon_size_warning: { Args: { p_aikuthon: string }; Returns: string }
       juniorthon_teams_json: { Args: { p_aikuthon: string }; Returns: Json }
+      keep_tracks: { Args: { p_run: string }; Returns: undefined }
       list_distinct: { Args: { p_items: string[] }; Returns: string[] }
       meeting_json: {
         Args: { p_kind: string; p_vacation: boolean }
@@ -226,6 +228,7 @@ export type Database = {
       news_update: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       news_values: { Args: { p_args: Json }; Returns: Json }
       next_talk_place: { Args: { p_session: string }; Returns: number }
+      number_by_day: { Args: { p_run: string }; Returns: undefined }
       overview_stats: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       own_access: { Args: { p_actor: string; p_before: string }; Returns: Json }
       people_list: {

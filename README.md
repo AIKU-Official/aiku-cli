@@ -199,6 +199,15 @@ aiku talks move --kind seminar --season 27-1 --speaker "홍길동" --to 5       
 - 발표자마다 빈 발표가 생성되며, 제목과 발표자료는 발표자가 사이트에서 등록합니다. 내용이 등록된 발표는 발표자와 함께 이동하고 자동으로 삭제되지 않습니다.
 - 명단에 없는 발표자와 비고는 `--input-json`의 `rows` 배열로 지정합니다. `schedule get --json`이 반환하는 `rows`와 동일한 형식입니다.
 
+### 전체 일정
+
+정기 활동, 행사, 공휴일, 학사일정, 공지와 AIKUTHON 일정을 기간으로 조회합니다. Dashboard의 캘린더와 동일한 일정입니다.
+
+```sh
+aiku calendar list                                       # 오늘부터 한 달
+aiku calendar list --from 2027-01-12 --to 2027-02-28     # 기간 지정
+```
+
 ### TODO와 캘린더 구독
 
 로그인한 회원 본인에 대한 명령이며, 일반 권한부터 사용할 수 있습니다.
@@ -236,7 +245,7 @@ aiku projects files-set --project <project-id> --presentation none   # 발표자
 | 영역            | 연산                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 명단            | `members.find` `members.get` `members.roster` `members.add` `members.update` `members.remove`, `positions.list` `positions.set` `positions.remove`, `generations.add`, `signups.list` `signups.approve` `signups.reject`, `access.list` `access.set` `roots.transfer`                                                                                                                                                                                                                                                         |
-| 일정과 출석     | `seasons.resolve` `seasons.add`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.take` `attendance.set` `attendance.clear`                                                                                                                                                                                                                                                                                                                             |
+| 일정과 출석     | `seasons.resolve` `seasons.add`, `calendar.list`, `session_kinds.list`, `sessions.list` `sessions.add` `sessions.update` `sessions.remove`, `attendance.get` `attendance.take` `attendance.set` `attendance.clear`                                                                                                                                                                                                                                                                                                            |
 | 발표와 일정표   | `schedule.get` `schedule.set` `schedule.meetings_get` `schedule.meetings_set`, `talks.list` `talks.add` `talks.update` `talks.move` `talks.remove`, `talks.files_add` `talks.files_remove`                                                                                                                                                                                                                                                                                                                                    |
 | 활동 점수       | `points.summary` `points.at_risk` `points.rules` `points.add` `points.remove` `points.reset`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 프로젝트와 태그 | `projects.list` `projects.get` `projects.add` `projects.update` `projects.remove` `projects.files_set`, `tags.list` `tags.rename` `tags.merge` `tags.remove`                                                                                                                                                                                                                                                                                                                                                                  |
