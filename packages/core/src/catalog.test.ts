@@ -195,6 +195,7 @@ describe("catalog", () => {
       "aikuthons.awards_set",
       "aikuthons.organizers_set",
       "aikuthons.remove",
+      "aikuthons.teams_set",
       "aikuthons.update",
       "attendance.clear",
       "attendance.take",
@@ -266,8 +267,21 @@ describe("catalog", () => {
 
   it("lets every member see to their own things, whom no argument can name", () => {
     const mine = catalog.filter((op) => op.capability.startsWith("me:"));
-    expect(mine.map((op) => op.name)).toEqual(["todo.list", "calendar.link", "calendar.renew"]);
-    expect(mine.map((op) => Object.keys(op.input.shape))).toEqual([[], [], ["dry_run"]]);
+    expect(mine.map((op) => op.name)).toEqual([
+      "todo.list",
+      "calendar.link",
+      "calendar.renew",
+      "aikuthons.teams",
+      "aikuthons.apply",
+    ]);
+    // A JUNIORTHON's are named by the contest; the member is always whoever is signed in.
+    expect(mine.map((op) => Object.keys(op.input.shape))).toEqual([
+      [],
+      [],
+      ["dry_run"],
+      ["aikuthon"],
+      ["aikuthon", "school_year", "major", "study", "contests", "withdraw", "dry_run"],
+    ]);
     // It makes no batch, so it says itself that nothing takes it back.
     expect(mine[2]!.summary).toContain("되돌릴 수 없습니다");
   });
