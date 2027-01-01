@@ -168,6 +168,10 @@ export type Database = {
       juniorthon_size_warning: { Args: { p_aikuthon: string }; Returns: string }
       juniorthon_teams_json: { Args: { p_aikuthon: string }; Returns: Json }
       list_distinct: { Args: { p_items: string[] }; Returns: string[] }
+      meeting_json: {
+        Args: { p_kind: string; p_vacation: boolean }
+        Returns: Json
+      }
       member_brief: { Args: { p_member: string }; Returns: Json }
       member_conflicts: {
         Args: { p_members: string[] }
@@ -473,6 +477,14 @@ export type Database = {
       }
       schedule_line: { Args: { p_session: string }; Returns: string }
       schedule_lines: { Args: { p_run: string }; Returns: Json }
+      schedule_meetings_get: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      schedule_meetings_set: {
+        Args: { p_actor: string; p_args: Json }
+        Returns: Json
+      }
       schedule_rows: { Args: { p_run: string }; Returns: Json }
       schedule_set: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       seasons_add: { Args: { p_actor: string; p_args: Json }; Returns: Json }
@@ -605,6 +617,10 @@ export type Database = {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
       }
+      transition_term: {
+        Args: { p_number: number }
+        Returns: Record<string, unknown>
+      }
       upcoming_round: {
         Args: { p_number: number }
         Returns: unknown
@@ -641,6 +657,7 @@ export type Database = {
         Args: { p_actor: string; p_members: string[]; p_new?: boolean }
         Returns: undefined
       }
+      weekdays: { Args: never; Returns: string[] }
     }
     Enums: {
       [_ in never]: never

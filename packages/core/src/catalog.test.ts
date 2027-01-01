@@ -215,6 +215,7 @@ describe("catalog", () => {
       "publications.update",
       "recruitments.remove",
       "roots.transfer",
+      "schedule.meetings_set",
       "schedule.set",
       "sessions.remove",
       "signups.reject",

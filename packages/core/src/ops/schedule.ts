@@ -12,6 +12,8 @@ import { date, dryRun, guests, list, PROGRAMS, replacement, rpc, season } from "
 
 const program = z.string().min(1).describe(`프로그램의 코드: ${PROGRAMS}.`);
 
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 /** One row: a session, or one track of it. */
 const row = z.object({
   number: z.number().int().positive().describe("회차 번호. 예: 12."),
@@ -91,6 +93,40 @@ export const scheduleOps = [
       "27-겨울 시니어 모멘텀은 CV, NLP 트랙으로 1월 14일부터 이 순서대로 넣어줘",
       "세미나 5회 발표자를 홍길동, 이영희로 바꿔줘",
     ],
+  }),
+  defineOp({
+    name: "schedule.meetings_get",
+    summary:
+      "프로그램별 정기 요일과 시각을 방학(vacation)과 학기(term)로 구분하여 조회합니다. 사이트의 활동 안내와 기수 전환의 일정 초안이 이 값을 사용합니다. days가 비어 있으면 해당 기간에 진행하지 않는 프로그램입니다.",
+    capability: "sessions:read",
+    risk: "read",
+    input: z.object({}),
+    rpc: rpc("schedule_meetings_get"),
+    examples: ["aiku schedule meetings-get"],
+    requests: ["세미나 무슨 요일 몇 시야?", "학기 중 정기 활동 시간 알려줘"],
+  }),
+  defineOp({
+    name: "schedule.meetings_set",
+    summary:
+      "프로그램 하나의 정기 요일과 시각을 변경합니다. 방학(vacation)과 학기(term)를 따로 지정합니다. days는 전체를 대체하며, 생략한 항목은 변경하지 않습니다. 사이트의 활동 안내에 즉시 반영되며, 이미 등록된 회차의 날짜는 변경하지 않습니다.",
+    capability: "sessions:write",
+    risk: "low",
+    destructive: true,
+    input: z.object({
+      kind: program,
+      period: z.enum(["vacation", "term"]).describe("기간: vacation(방학), term(학기)."),
+      days: replacement(
+        "전체 요일 목록: monday, tuesday, wednesday, thursday, friday, saturday, sunday. 빈 목록 []을 지정하면 해당 기간에 진행하지 않습니다.",
+      ).optional(),
+      from: time.optional().describe("시작 시각(HH:MM). 예: 19:00."),
+      to: time.optional().describe("종료 시각(HH:MM). 예: 21:00."),
+      dry_run: dryRun,
+    }),
+    rpc: rpc("schedule_meetings_set"),
+    examples: [
+      "aiku schedule meetings-set --kind seminar --period term --days wednesday --from 19:00 --to 21:00",
+    ],
+    requests: ["학기 중 세미나를 수요일 7시로 바꿔줘"],
   }),
   defineOp({
     name: "talks.move",

@@ -13,13 +13,17 @@ import { date, dryRun, PROGRAMS, replacement, rpc } from "../fields";
 const newMember = z.object({
   name: z.string().min(1).describe("이름."),
   department: z.string().optional().describe("학과. 생략할 수 있습니다."),
+  grade: z
+    .enum(["junior", "senior"])
+    .optional()
+    .describe("합격한 직급: junior(주니어), senior(시니어). 생략 시 junior."),
 });
 
 export const transitionOps = [
   defineOp({
     name: "transition.get",
     summary:
-      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions.draft는 프로그램의 정기 요일로 계산한 일정 초안입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
+      "기수 전환의 진행 상태를 조회합니다. steps는 순서대로 나열한 체크리스트로, prepare(임원 지정, 활동 OB 지정, 신입 회원 명단, 정기 활동 일정), run(transition.run이 실행하는 단계), day(지정된 날짜에 자동으로 적용되는 권한 이전, 등급 변경, 활동 점수 집계)로 구분되며 상태는 done(완료), todo(미완료), waiting(날짜 대기)입니다. 상태는 실제 데이터로 판정하므로 다른 연산으로 입력한 내용도 반영됩니다. run.state는 waiting(실행 불가, 사유는 blocked_by), ready(실행 가능), started(중단되어 남은 단계가 있음), done(완료)입니다. active_ob.candidates는 시즌 시작일에 OB로 변경되는 시니어, sessions는 방학 시즌과 이어지는 학기 시즌(term)의 정기 활동이며, dates는 아직 일정에 등록되지 않은 계획, draft는 프로그램의 정기 요일로 계산한 초안, registered_dates는 이미 일정에 등록된 날짜입니다. days_off는 초안에서 제외한 공휴일과 시험 기간입니다. 대상은 최신 리크루팅 회차의 기수이며, 해당 기수가 없으면 generation이 null입니다.",
     capability: "transition:read",
     risk: "read",
     input: z.object({}),
@@ -55,18 +59,18 @@ export const transitionOps = [
       rows: z
         .union([z.array(newMember), z.string()])
         .describe(
-          '신입 회원 전체 목록. 배열 [{"name": "홍길동", "department": "컴퓨터학과"}] 또는 텍스트 "홍길동, 컴퓨터학과; 김철수". 빈 목록 []을 지정하면 명단을 비웁니다.',
+          '신입 회원 전체 목록. 배열 [{"name": "홍길동", "department": "컴퓨터학과"}] 또는 텍스트 "홍길동, 컴퓨터학과; 김철수, 통계학과, senior". 시니어로 합격한 회원은 grade를 senior로 지정하며, 생략 시 주니어입니다. 빈 목록 []을 지정하면 명단을 비웁니다.',
         ),
       dry_run: dryRun,
     }),
     rpc: rpc("transition_members_set"),
-    examples: ['aiku transition members-set --rows "홍길동, 컴퓨터학과; 김철수, 통계학과"'],
-    requests: ["9기 합격자 명단 넣어줘: 홍길동 컴퓨터학과, 김철수 통계학과"],
+    examples: ['aiku transition members-set --rows "홍길동, 컴퓨터학과; 김철수, 통계학과, senior"'],
+    requests: ["9기 합격자 명단 넣어줘: 홍길동 컴퓨터학과, 김철수 통계학과 시니어"],
   }),
   defineOp({
     name: "transition.sessions_set",
     summary:
-      "차기 기수의 첫 시즌에 진행할 정기 활동의 날짜를 프로그램별 계획으로 저장합니다. 해당 프로그램의 날짜 전체를 대체합니다. draft를 지정하면 프로그램의 정기 요일에 맞춰 OT 다음 날부터 시즌 종료일까지, 일정에 등록된 공휴일을 제외한 날짜를 저장합니다. 회차 번호는 transition.run이 날짜순으로 부여하며, 그때까지 일정에 표시되지 않습니다. 발표자는 실행 후 schedule.set으로 지정합니다.",
+      "차기 기수의 첫 방학 시즌과 이어지는 학기 시즌에 진행할 정기 활동의 날짜를 프로그램별 계획으로 저장합니다. 해당 프로그램의 계획 전체를 대체하며, 이미 일정에 등록된 회차는 변경하지 않습니다. draft를 지정하면 프로그램의 정기 요일(schedule.meetings_get)에 맞춰 OT 다음 날부터 학기의 기말고사 전까지(미등록 시 개강 후 16주), 일정에 등록된 공휴일과 시험 기간을 제외한 날짜를 저장합니다. from과 count를 함께 지정하면 시작일부터 해당 횟수만큼만 저장합니다. 회차 번호는 transition.run이 방학부터 학기까지 날짜순으로 이어서 부여하며, 그때까지 일정에 표시되지 않습니다. 학기 일정은 나중에 계획하고 transition.run을 다시 실행하여 추가할 수 있습니다. 발표자는 실행 후 schedule.set으로 지정합니다.",
     capability: "transition:write",
     risk: "low",
     destructive: true,
@@ -83,14 +87,26 @@ export const transitionOps = [
         date,
       ).optional(),
       draft: z.boolean().optional().describe("정기 요일로 계산한 초안을 저장합니다."),
+      from: date.optional().describe("초안의 시작일(YYYY-MM-DD). draft와 함께 지정합니다."),
+      count: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("초안에서 저장할 횟수. 생략 시 전체. draft와 함께 지정합니다."),
       dry_run: dryRun,
     }),
     rpc: rpc("transition_sessions_set"),
     examples: [
       "aiku transition sessions-set --draft",
+      "aiku transition sessions-set --kind deepintodeep --draft --from 2027-01-14 --count 12",
       "aiku transition sessions-set --kind seminar --dates 2027-01-14,2027-01-21",
     ],
-    requests: ["다음 시즌 정기 활동 일정 초안으로 채워줘", "세미나는 1월 14일이랑 21일만 할게"],
+    requests: [
+      "다음 시즌 정기 활동 일정 초안으로 채워줘",
+      "DeepIntoDeep은 1월 14일부터 12회로 잡아줘",
+      "세미나는 1월 14일이랑 21일만 할게",
+    ],
   }),
   defineOp({
     name: "transition.run",
