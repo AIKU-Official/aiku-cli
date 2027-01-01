@@ -48,13 +48,13 @@ export const rosterWriteOps = [
       set_grade: grade
         .optional()
         .describe(
-          "변경할 등급: junior, senior, active_ob, ob. 최신 기수보다 두 기수 이상 앞선 회원에게 junior 또는 senior를 지정하면 등급이 고정되어(grade_pinned) OB로 자동 전환되지 않습니다. set_grade_pinned를 지정하면 해당 값을 따릅니다.",
+          "변경할 등급: junior, senior, active_ob, ob. 시즌이 시작된 최신 기수보다 한 기수 이상 앞선 회원에게 junior를, 두 기수 이상 앞선 회원에게 senior를 지정하면 등급이 고정되어(grade_pinned) 자동으로 전환되지 않습니다. set_grade_pinned를 지정하면 해당 값을 따릅니다.",
         ),
       set_grade_pinned: z
         .boolean()
         .optional()
         .describe(
-          "등급 고정 여부. true를 지정하면 새 기수가 생성되어도 등급이 자동으로 변경되지 않습니다. false를 지정하면 자동 전환 규칙(최신 기수보다 두 기수 이상 앞선 회원은 OB, 새 기수가 생성되면 직전 기수의 주니어는 시니어)을 적용합니다.",
+          "등급 고정 여부. true를 지정하면 새 시즌이 시작되어도 등급이 자동으로 변경되지 않습니다. false를 지정하면 자동 전환 규칙(시즌이 시작된 최신 기수의 직전 기수는 시니어, 두 기수 이상 앞선 회원은 OB)을 적용합니다.",
         ),
       set_department: z.string().optional().describe('변경할 학과. ""을 지정하면 값을 비웁니다.'),
       set_name: z
@@ -164,7 +164,7 @@ export const rosterWriteOps = [
   defineOp({
     name: "generations.add",
     summary:
-      "새 기수를 생성합니다. 최신 기수가 되면 직전 기수의 주니어는 시니어로, 두 기수 이상 앞선 회원은 OB로 전환되고 OB의 권한은 외부로 변경됩니다(등급이 고정된 회원 제외). 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(handover_day, 최종합격자 발표일의 다음 날)에 전환되므로 미리 생성할 수 있습니다. 최종합격자 발표일이 지정되지 않은 동안 handover_day는 null이며 권한은 전환되지 않습니다. 리크루팅 회차가 없는 기수는 첫 시즌 시작일에 권한이 전환되며, 해당 날짜가 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 시니어 전환 대상(promoted_to_senior), OB 전환 대상(retired_to_ob), 권한이 종료되는 회원을 제시해야 합니다.",
+      "새 기수를 생성합니다. 등급은 생성 시점이 아니라 새 기수의 시즌 시작일(season_start_day, OT)에 자동으로 변경되며, 직전 기수의 주니어는 시니어로, 두 기수 이상 앞선 회원은 OB로 전환되고 OB의 권한은 외부로 변경됩니다(등급이 고정된 회원 제외). 기수에 배정된 권한은 생성 시점이 아니라 권한 전환일(handover_day, 최종합격자 발표일의 다음 날)에 전환되므로 미리 생성할 수 있습니다. 최종합격자 발표일이 지정되지 않은 동안 handover_day는 null이며 권한은 전환되지 않습니다. 리크루팅 회차가 없는 기수는 첫 시즌 시작일에 권한이 전환되며, 해당 날짜가 이미 지난 경우 access_ended로 권한이 종료되는 회원을 반환합니다. 먼저 dry_run으로 시니어 전환 대상(promoted_to_senior), OB 전환 대상(retired_to_ob), 권한이 종료되는 회원을 제시해야 합니다.",
     capability: "generations:write",
     risk: "low",
     input: z.object({

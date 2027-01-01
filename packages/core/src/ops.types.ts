@@ -129,7 +129,7 @@ export type Database = {
         Args: { p_generation: number; p_member: string; p_title: string }
         Returns: undefined
       }
-      generation_positions: { Args: { p_generation: string }; Returns: Json }
+      generation_positions: { Args: { p_number: number }; Returns: Json }
       generations_add: {
         Args: { p_actor: string; p_args: Json }
         Returns: Json
@@ -147,6 +147,7 @@ export type Database = {
         Returns: string
       }
       is_ob: { Args: { p_grade: string }; Returns: boolean }
+      is_upcoming: { Args: { p_number: number }; Returns: boolean }
       juniorthon_application_json: {
         Args: { p_application: unknown }
         Returns: Json
@@ -221,6 +222,7 @@ export type Database = {
       news_values: { Args: { p_args: Json }; Returns: Json }
       next_talk_place: { Args: { p_session: string }; Returns: number }
       overview_stats: { Args: { p_actor: string; p_args: Json }; Returns: Json }
+      own_access: { Args: { p_actor: string; p_before: string }; Returns: Json }
       people_list: {
         Args: { p_guests?: string[]; p_refs: string[] }
         Returns: Json
@@ -451,9 +453,9 @@ export type Database = {
         Returns: string
       }
       retake_threshold: { Args: never; Returns: number }
+      right_terms: { Args: { p_member: string }; Returns: number[] }
       roots_transfer: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       roster_areas: { Args: never; Returns: string[] }
-      round_officers: { Args: { p_round: string }; Returns: Json }
       run_steps: { Args: { p_actor: string; p_args: Json }; Returns: Json }
       run_tracks_label: { Args: { p_run: string }; Returns: string }
       schedule_args: { Args: { p_args: Json }; Returns: Json }
