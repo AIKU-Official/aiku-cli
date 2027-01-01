@@ -147,7 +147,10 @@ export type Database = {
         Returns: string
       }
       is_ob: { Args: { p_grade: string }; Returns: boolean }
-      juniorthon_application_json: { Args: { p_application: unknown }; Returns: Json }
+      juniorthon_application_json: {
+        Args: { p_application: unknown }
+        Returns: Json
+      }
       juniorthon_draft: { Args: { p_aikuthon: string }; Returns: Json }
       juniorthon_json: { Args: { p_aikuthon: string }; Returns: Json }
       juniorthon_of: {
